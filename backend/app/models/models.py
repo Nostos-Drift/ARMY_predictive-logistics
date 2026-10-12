@@ -1,0 +1,212 @@
+import uuid
+from datetime import datetime
+from sqlalchemy import (
+    Column, String, Integer, Float, Boolean, DateTime, Date, ForeignKey, Text, JSON
+)
+from sqlalchemy.orm import relationship
+from app.core.database import Base
+
+def generate_uuid():
+    return str(uuid.uuid4())
+
+class User(Base):
+    __tablename__ = "users"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    name = Column(String(100), nullable=False)
+    username = Column(String(50), unique=True, index=True, nullable=False)
+    password_hash = Column(String(255), nullable=False)
+    role = Column(String(30), nullable=False)  # "planner", "field_commander", "admin"
+    location_id = Column(String(50), ForeignKey("locations.id"), nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    location = relationship("Location", back_populates="users")
+
+class Location(Base):
+    __tablename__ = "locations"
+
+    id = Column(String(50), primary_key=True)  # e.g., "post_alpha", "depot_base_1"
+    name = Column(String(100), nullable=False)
+    type = Column(String(30), nullable=False)  # "depot", "forward_post", "transit_node"
+    latitude = Column(Float, nullable=False)
+    longitude = Column(Float, nullable=False)
+    altitude_m = Column(Float, nullable=False)
+    strength = Column(Integer, default=0)  # number of personnel
+    storage_capacity = Column(Float, default=10000.0)  # in kg or liters capacity
+    geom_geojson = Column(Text, nullable=True)
+
+    users = relationship("User", back_populates="location")
+    stocks = relationship("StockLevel", back_populates="location")
+    consumption = relationship("ConsumptionHistory", back_populates="location")
+    alerts = relationship("Alert", back_populates="location")
+    forecasts = relationship("Forecast", back_populates="location")
+
+class SupplyClass(Base):
+    __tablename__ = "supply_classes"
+
+    id = Column(String(50), primary_key=True)  # "rations", "fuel_pol", "water", "medical", "ammunition", "batteries"
+    name = Column(String(100), nullable=False)
+    unit = Column(String(20), nullable=False)  # "kg", "litres", "units", "crates"
+    shelf_life_days = Column(Integer, default=365)
+    cold_chain_required = Column(Boolean, default=False)
+    default_scale_per_person_day = Column(Float, default=1.0)
+
+    stocks = relationship("StockLevel", back_populates="supply_class")
+    forecasts = relationship("Forecast", back_populates="supply_class")
+    consumption = relationship("ConsumptionHistory", back_populates="supply_class")
+
+class StockLevel(Base):
+    __tablename__ = "stock_levels"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    location_id = Column(String(50), ForeignKey("locations.id"), nullable=False, index=True)
+    class_id = Column(String(50), ForeignKey("supply_classes.id"), nullable=False, index=True)
+    quantity = Column(Float, nullable=False)
+    timestamp = Column(DateTime, default=datetime.utcnow, index=True)
+    source = Column(String(20), default="manual")  # "iot", "manual"
+
+    location = relationship("Location", back_populates="stocks")
+    supply_class = relationship("SupplyClass", back_populates="stocks")
+
+class ConsumptionHistory(Base):
+    __tablename__ = "consumption_history"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    location_id = Column(String(50), ForeignKey("locations.id"), nullable=False, index=True)
+    class_id = Column(String(50), ForeignKey("supply_classes.id"), nullable=False, index=True)
+    date = Column(Date, nullable=False, index=True)
+    quantity = Column(Float, nullable=False)
+    avg_temp_c = Column(Float, default=0.0)
+    strength = Column(Integer, default=0)
+    tempo_index = Column(Float, default=1.0)  # operational tempo multiplier (1.0 = baseline, 2.0 = surge)
+    notes = Column(String(255), nullable=True)
+
+    location = relationship("Location", back_populates="consumption")
+    supply_class = relationship("SupplyClass", back_populates="consumption")
+
+class RoadEdge(Base):
+    __tablename__ = "road_edges"
+
+    id = Column(String(50), primary_key=True)  # e.g. "edge_depot1_transit1"
+    name = Column(String(100), nullable=False)
+    from_node = Column(String(50), ForeignKey("locations.id"), nullable=False)
+    to_node = Column(String(50), ForeignKey("locations.id"), nullable=False)
+    length_km = Column(Float, nullable=False)
+    base_speed_kph = Column(Float, default=30.0)
+    max_vehicle_load = Column(Float, default=10000.0)  # kg
+    status = Column(String(20), default="open")  # "open", "restricted", "closed"
+    risk_score = Column(Float, default=0.0)  # 0.0 to 1.0 (closure / disruption probability)
+    geom_geojson = Column(Text, nullable=True)
+
+class Weather(Base):
+    __tablename__ = "weather"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    location_id = Column(String(50), ForeignKey("locations.id"), nullable=True)
+    edge_id = Column(String(50), ForeignKey("road_edges.id"), nullable=True)
+    timestamp = Column(DateTime, default=datetime.utcnow, index=True)
+    temp_c = Column(Float, nullable=False)
+    snowfall_cm = Column(Float, default=0.0)
+    wind_kph = Column(Float, default=0.0)
+    visibility_km = Column(Float, default=10.0)
+    forecast_horizon_h = Column(Integer, default=24)
+
+class Vehicle(Base):
+    __tablename__ = "vehicles"
+
+    id = Column(String(50), primary_key=True)  # e.g., "trk-heavy-01"
+    name = Column(String(100), nullable=False)
+    type = Column(String(30), nullable=False)  # "truck", "helicopter", "mule_porter"
+    capacity_kg = Column(Float, nullable=False)
+    location_id = Column(String(50), ForeignKey("locations.id"), nullable=True)
+    status = Column(String(30), default="idle")  # "idle", "in_transit", "maintenance"
+    range_km = Column(Float, default=500.0)
+    current_lat = Column(Float, nullable=True)
+    current_lng = Column(Float, nullable=True)
+
+class Forecast(Base):
+    __tablename__ = "forecasts"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    location_id = Column(String(50), ForeignKey("locations.id"), nullable=False, index=True)
+    class_id = Column(String(50), ForeignKey("supply_classes.id"), nullable=False, index=True)
+    date = Column(Date, nullable=False, index=True)
+    p10 = Column(Float, nullable=False)
+    p50 = Column(Float, nullable=False)
+    p90 = Column(Float, nullable=False)
+    model_version = Column(String(50), default="v1.0")
+    explanation_json = Column(JSON, nullable=True)
+
+    location = relationship("Location", back_populates="forecasts")
+    supply_class = relationship("SupplyClass", back_populates="forecasts")
+
+class Alert(Base):
+    __tablename__ = "alerts"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    severity = Column(String(20), nullable=False)  # "OK", "WATCH", "WARNING", "CRITICAL"
+    type = Column(String(50), nullable=False)  # "SHORTAGE", "ANOMALY_LEAK", "ROAD_CLOSURE", "COLD_SNAP", "EXPIRY"
+    location_id = Column(String(50), ForeignKey("locations.id"), nullable=True, index=True)
+    message = Column(Text, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow, index=True)
+    acknowledged_by = Column(String(50), nullable=True)
+    is_acknowledged = Column(Boolean, default=False)
+
+    location = relationship("Location", back_populates="alerts")
+
+class MovementPlan(Base):
+    __tablename__ = "movement_plans"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    status = Column(String(20), default="draft")  # "draft", "approved", "executed", "rejected"
+    created_by = Column(String(50), default="system")
+    created_at = Column(DateTime, default=datetime.utcnow)
+    approved_by = Column(String(50), nullable=True)
+    approved_at = Column(DateTime, nullable=True)
+    total_risk_score = Column(Float, default=0.0)
+    total_cost = Column(Float, default=0.0)
+    notes = Column(Text, nullable=True)
+
+    legs = relationship("PlanLeg", back_populates="plan", cascade="all, delete-orphan")
+
+class PlanLeg(Base):
+    __tablename__ = "plan_legs"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    plan_id = Column(String(36), ForeignKey("movement_plans.id"), nullable=False)
+    from_location_id = Column(String(50), ForeignKey("locations.id"), nullable=False)
+    to_location_id = Column(String(50), ForeignKey("locations.id"), nullable=False)
+    class_id = Column(String(50), ForeignKey("supply_classes.id"), nullable=False)
+    quantity = Column(Float, nullable=False)
+    mode = Column(String(30), nullable=False)  # "truck", "helicopter", "mule_porter"
+    vehicle_id = Column(String(50), ForeignKey("vehicles.id"), nullable=True)
+    depart_time = Column(DateTime, nullable=False)
+    eta = Column(DateTime, nullable=False)
+    risk_score = Column(Float, default=0.0)
+
+    plan = relationship("MovementPlan", back_populates="legs")
+
+class Scenario(Base):
+    __tablename__ = "scenarios"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    name = Column(String(100), nullable=False)
+    params_json = Column(JSON, nullable=False)
+    result_json = Column(JSON, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+class AuditLog(Base):
+    __tablename__ = "audit_log"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    user = Column(String(50), nullable=False)
+    action = Column(String(100), nullable=False)
+    timestamp = Column(DateTime, default=datetime.utcnow)
+    details_json = Column(JSON, nullable=True)
+
+class SystemConfig(Base):
+    __tablename__ = "system_config"
+
+    key = Column(String(50), primary_key=True)
+    value = Column(String(255), nullable=False)
+    description = Column(String(255), nullable=True)

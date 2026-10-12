@@ -1,0 +1,198 @@
+const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:8000/api/v1';
+
+export interface UserSession {
+  token: string;
+  role: 'planner' | 'field_commander' | 'admin';
+  username: string;
+  name: string;
+  location_id?: string;
+}
+
+export const getStoredAuth = (): UserSession | null => {
+  const data = localStorage.getItem('tactical_auth');
+  return data ? JSON.parse(data) : null;
+};
+
+export const setStoredAuth = (session: UserSession | null) => {
+  if (session) {
+    localStorage.setItem('tactical_auth', JSON.stringify(session));
+  } else {
+    localStorage.removeItem('tactical_auth');
+  }
+};
+
+async function apiRequest<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
+  const auth = getStoredAuth();
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    ...(options.headers as Record<string, string> || {}),
+  };
+
+  if (auth?.token) {
+    headers['Authorization'] = `Bearer ${auth.token}`;
+  }
+
+  try {
+    const res = await fetch(`${API_BASE}${endpoint}`, {
+      ...options,
+      headers,
+    });
+
+    if (!res.ok) {
+      if (res.status === 401) {
+        setStoredAuth(null);
+      }
+      const err = await res.json().catch(() => ({ detail: res.statusText }));
+      throw new Error(err.detail || 'API request failed');
+    }
+
+    return await res.json();
+  } catch (error) {
+    // If network fetch fails and user is recording offline changes
+    if (!navigator.onLine && options.method && options.method !== 'GET') {
+      queueOfflineAction({ endpoint, options });
+    }
+    throw error;
+  }
+}
+
+// Offline queue storage
+const OFFLINE_QUEUE_KEY = 'tactical_offline_queue';
+
+function queueOfflineAction(action: { endpoint: string; options: RequestInit }) {
+  const queue = JSON.parse(localStorage.getItem(OFFLINE_QUEUE_KEY) || '[]');
+  queue.push({ ...action, queuedAt: new Date().toISOString() });
+  localStorage.setItem(OFFLINE_QUEUE_KEY, JSON.stringify(queue));
+}
+
+export function getOfflineQueueCount(): number {
+  const queue = JSON.parse(localStorage.getItem(OFFLINE_QUEUE_KEY) || '[]');
+  return queue.length;
+}
+
+export async function flushOfflineQueue(): Promise<number> {
+  const queue = JSON.parse(localStorage.getItem(OFFLINE_QUEUE_KEY) || '[]');
+  if (queue.length === 0) return 0;
+
+  let successCount = 0;
+  for (const item of queue) {
+    try {
+      await apiRequest(item.endpoint, item.options);
+      successCount++;
+    } catch (e) {
+      console.warn('Offline flush failed for item', item, e);
+    }
+  }
+
+  localStorage.removeItem(OFFLINE_QUEUE_KEY);
+  return successCount;
+}
+
+export const api = {
+  // Auth
+  login: async (username: string, password: string) => {
+    const data = await apiRequest<{
+      access_token: string;
+      role: 'planner' | 'field_commander' | 'admin';
+      username: string;
+      name: string;
+      location_id?: string;
+    }>('/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ username, password }),
+    });
+    const session: UserSession = {
+      token: data.access_token,
+      role: data.role,
+      username: data.username,
+      name: data.name,
+      location_id: data.location_id,
+    };
+    setStoredAuth(session);
+    return session;
+  },
+  logout: () => {
+    setStoredAuth(null);
+  },
+
+  // Locations & Status
+  getLocations: () => apiRequest<any[]>('/locations'),
+  getLocationStatus: (locId: string) => apiRequest<any>(`/locations/${locId}/status`),
+
+  // DoS
+  getDoS: () => apiRequest<any>('/dos'),
+
+  // Forecast
+  getForecast: (locationId: string, classId: string, horizonDays: number = 14) =>
+    apiRequest<any>(`/forecast?location_id=${locationId}&class_id=${classId}&horizon_days=${horizonDays}`),
+
+  // Stock
+  getStock: (locationId?: string, classId?: string) =>
+    apiRequest<any[]>(`/stock?${locationId ? `location_id=${locationId}&` : ''}${classId ? `class_id=${classId}` : ''}`),
+  postManualStock: (locationId: string, classId: string, quantity: number) =>
+    apiRequest<any>('/stock/manual', {
+      method: 'POST',
+      body: JSON.stringify({ location_id: locationId, class_id: classId, quantity }),
+    }),
+
+  // Alerts
+  getAlerts: () => apiRequest<any[]>('/alerts'),
+  ackAlert: (alertId: string) =>
+    apiRequest<any>(`/alerts/${alertId}/ack`, {
+      method: 'POST',
+    }),
+
+  // Routes & Vehicles
+  getRoutes: () => apiRequest<any[]>('/routes/risk'),
+  getVehicles: () => apiRequest<any[]>('/vehicles'),
+
+  // Movement Plans
+  generatePlan: (targetLocations?: string[], urgencyFilter: string = 'all') =>
+    apiRequest<any>('/plan/generate', {
+      method: 'POST',
+      body: JSON.stringify({ target_locations: targetLocations, urgency_filter: urgencyFilter }),
+    }),
+  getPlans: () => apiRequest<any[]>('/plans'),
+  getPlan: (planId: string) => apiRequest<any>(`/plan/${planId}`),
+  approvePlan: (planId: string) =>
+    apiRequest<any>(`/plan/${planId}/approve`, {
+      method: 'POST',
+    }),
+
+  // Scenarios
+  runScenario: (payload: {
+    name: string;
+    closed_edge_ids: string[];
+    strength_multiplier_pct: number;
+    convoy_delay_days: number;
+    temp_drop_c: number;
+    disabled_modes: string[];
+  }) =>
+    apiRequest<any>('/scenario/run', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  getScenarios: () => apiRequest<any[]>('/scenarios'),
+
+  // Prepositioning
+  getPrepositioning: (horizonWeeks: number = 12) =>
+    apiRequest<any>(`/prepositioning?horizon_weeks=${horizonWeeks}`),
+
+  // Analytics
+  getForecastAccuracy: () => apiRequest<any[]>('/analytics/forecast-accuracy'),
+  retrainModels: () =>
+    apiRequest<any>('/models/retrain', {
+      method: 'POST',
+    }),
+
+  // Demo Simulation Injections
+  injectRoadClosure: (edgeId: string = 'edge_kestrel_pass') =>
+    apiRequest<any>(`/simulation/inject-road-closure?edge_id=${edgeId}`, { method: 'POST' }),
+  injectFuelLeak: (locationId: string = 'post_delta') =>
+    apiRequest<any>(`/simulation/inject-fuel-leak?location_id=${locationId}`, { method: 'POST' }),
+  resetSimulation: () => apiRequest<any>('/simulation/reset', { method: 'POST' }),
+
+  // Config & Logs
+  getConfig: () => apiRequest<any[]>('/config'),
+  getAuditLogs: () => apiRequest<any[]>('/audit-logs'),
+};
