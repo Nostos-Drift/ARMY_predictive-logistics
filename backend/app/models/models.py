@@ -1,13 +1,16 @@
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 from sqlalchemy import (
-    Column, String, Integer, Float, Boolean, DateTime, Date, ForeignKey, Text, JSON
+    Column, String, Integer, Float, Boolean, DateTime, Date, ForeignKey, Text, JSON, Index
 )
 from sqlalchemy.orm import relationship
-from app.core.database import Base
+from app.db.base import Base
 
 def generate_uuid():
     return str(uuid.uuid4())
+
+def utc_now():
+    return datetime.now(timezone.utc)
 
 class User(Base):
     __tablename__ = "users"
@@ -18,7 +21,7 @@ class User(Base):
     password_hash = Column(String(255), nullable=False)
     role = Column(String(30), nullable=False)  # "planner", "field_commander", "admin"
     location_id = Column(String(50), ForeignKey("locations.id"), nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=utc_now)
 
     location = relationship("Location", back_populates="users")
 
@@ -62,11 +65,15 @@ class StockLevel(Base):
     location_id = Column(String(50), ForeignKey("locations.id"), nullable=False, index=True)
     class_id = Column(String(50), ForeignKey("supply_classes.id"), nullable=False, index=True)
     quantity = Column(Float, nullable=False)
-    timestamp = Column(DateTime, default=datetime.utcnow, index=True)
+    timestamp = Column(DateTime, default=utc_now, index=True)
     source = Column(String(20), default="manual")  # "iot", "manual"
 
     location = relationship("Location", back_populates="stocks")
     supply_class = relationship("SupplyClass", back_populates="stocks")
+
+    __table_args__ = (
+        Index("idx_stock_loc_class_time", "location_id", "class_id", "timestamp"),
+    )
 
 class ConsumptionHistory(Base):
     __tablename__ = "consumption_history"
@@ -83,6 +90,10 @@ class ConsumptionHistory(Base):
 
     location = relationship("Location", back_populates="consumption")
     supply_class = relationship("SupplyClass", back_populates="consumption")
+
+    __table_args__ = (
+        Index("idx_consumption_loc_class_date", "location_id", "class_id", "date"),
+    )
 
 class RoadEdge(Base):
     __tablename__ = "road_edges"
@@ -104,7 +115,7 @@ class Weather(Base):
     id = Column(String(36), primary_key=True, default=generate_uuid)
     location_id = Column(String(50), ForeignKey("locations.id"), nullable=True)
     edge_id = Column(String(50), ForeignKey("road_edges.id"), nullable=True)
-    timestamp = Column(DateTime, default=datetime.utcnow, index=True)
+    timestamp = Column(DateTime, default=utc_now, index=True)
     temp_c = Column(Float, nullable=False)
     snowfall_cm = Column(Float, default=0.0)
     wind_kph = Column(Float, default=0.0)
@@ -136,9 +147,14 @@ class Forecast(Base):
     p90 = Column(Float, nullable=False)
     model_version = Column(String(50), default="v1.0")
     explanation_json = Column(JSON, nullable=True)
+    confidence = Column(String(20), default="high")  # "high", "medium", "low"
 
     location = relationship("Location", back_populates="forecasts")
     supply_class = relationship("SupplyClass", back_populates="forecasts")
+
+    __table_args__ = (
+        Index("idx_forecast_loc_class_date", "location_id", "class_id", "date"),
+    )
 
 class Alert(Base):
     __tablename__ = "alerts"
@@ -148,7 +164,9 @@ class Alert(Base):
     type = Column(String(50), nullable=False)  # "SHORTAGE", "ANOMALY_LEAK", "ROAD_CLOSURE", "COLD_SNAP", "EXPIRY"
     location_id = Column(String(50), ForeignKey("locations.id"), nullable=True, index=True)
     message = Column(Text, nullable=False)
-    created_at = Column(DateTime, default=datetime.utcnow, index=True)
+    reason = Column(Text, nullable=True)
+    recommended_action = Column(Text, nullable=True)
+    created_at = Column(DateTime, default=utc_now, index=True)
     acknowledged_by = Column(String(50), nullable=True)
     is_acknowledged = Column(Boolean, default=False)
 
@@ -160,7 +178,7 @@ class MovementPlan(Base):
     id = Column(String(36), primary_key=True, default=generate_uuid)
     status = Column(String(20), default="draft")  # "draft", "approved", "executed", "rejected"
     created_by = Column(String(50), default="system")
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=utc_now)
     approved_by = Column(String(50), nullable=True)
     approved_at = Column(DateTime, nullable=True)
     total_risk_score = Column(Float, default=0.0)
@@ -193,7 +211,7 @@ class Scenario(Base):
     name = Column(String(100), nullable=False)
     params_json = Column(JSON, nullable=False)
     result_json = Column(JSON, nullable=False)
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=utc_now)
 
 class AuditLog(Base):
     __tablename__ = "audit_log"
@@ -201,7 +219,7 @@ class AuditLog(Base):
     id = Column(String(36), primary_key=True, default=generate_uuid)
     user = Column(String(50), nullable=False)
     action = Column(String(100), nullable=False)
-    timestamp = Column(DateTime, default=datetime.utcnow)
+    timestamp = Column(DateTime, default=utc_now)
     details_json = Column(JSON, nullable=True)
 
 class SystemConfig(Base):
@@ -210,3 +228,28 @@ class SystemConfig(Base):
     key = Column(String(50), primary_key=True)
     value = Column(String(255), nullable=False)
     description = Column(String(255), nullable=True)
+
+class ModelRegistry(Base):
+    __tablename__ = "model_registry"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    model_name = Column(String(50), nullable=False, index=True)
+    class_id = Column(String(50), nullable=True)
+    version = Column(String(30), nullable=False)
+    metrics_json = Column(JSON, nullable=True)  # {"mape": 0.05, "mae": 4.2}
+    training_date = Column(DateTime, default=utc_now)
+    is_active = Column(Boolean, default=True)
+    artifact_path = Column(String(255), nullable=True)
+    parameters_json = Column(JSON, nullable=True)
+
+class SyncLog(Base):
+    __tablename__ = "sync_log"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    client_id = Column(String(50), nullable=False)
+    action = Column(String(50), nullable=False)
+    idempotency_key = Column(String(100), unique=True, index=True, nullable=False)
+    client_timestamp = Column(DateTime, nullable=False)
+    server_timestamp = Column(DateTime, default=utc_now)
+    status = Column(String(20), default="applied")  # "applied", "duplicate", "conflict"
+    payload_json = Column(JSON, nullable=True)

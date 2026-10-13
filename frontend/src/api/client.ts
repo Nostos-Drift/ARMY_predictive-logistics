@@ -1,4 +1,4 @@
-const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:8000/api/v1';
+const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:8001/api/v1';
 
 export interface UserSession {
   token: string;
@@ -152,7 +152,7 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ target_locations: targetLocations, urgency_filter: urgencyFilter }),
     }),
-  getPlans: () => apiRequest<any[]>('/plans'),
+  getPlans: () => apiRequest<any[]>('/plan'),
   getPlan: (planId: string) => apiRequest<any>(`/plan/${planId}`),
   approvePlan: (planId: string) =>
     apiRequest<any>(`/plan/${planId}/approve`, {
@@ -172,7 +172,7 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
-  getScenarios: () => apiRequest<any[]>('/scenarios'),
+  getScenarios: () => apiRequest<any[]>('/scenario'),
 
   // Prepositioning
   getPrepositioning: (horizonWeeks: number = 12) =>
@@ -187,12 +187,18 @@ export const api = {
 
   // Demo Simulation Injections
   injectRoadClosure: (edgeId: string = 'edge_kestrel_pass') =>
-    apiRequest<any>(`/simulation/inject-road-closure?edge_id=${edgeId}`, { method: 'POST' }),
+    apiRequest<any>('/demo/inject', {
+      method: 'POST',
+      body: JSON.stringify({ event_type: 'road_closure', target_edge_id: edgeId }),
+    }),
   injectFuelLeak: (locationId: string = 'post_delta') =>
-    apiRequest<any>(`/simulation/inject-fuel-leak?location_id=${locationId}`, { method: 'POST' }),
-  resetSimulation: () => apiRequest<any>('/simulation/reset', { method: 'POST' }),
+    apiRequest<any>('/demo/inject', {
+      method: 'POST',
+      body: JSON.stringify({ event_type: 'fuel_leak', target_location_id: locationId }),
+    }),
+  resetSimulation: () => apiRequest<any>('/demo/reset', { method: 'POST' }),
 
   // Config & Logs
-  getConfig: () => apiRequest<any[]>('/config'),
-  getAuditLogs: () => apiRequest<any[]>('/audit-logs'),
+  getConfig: () => apiRequest<any[]>('/admin/config'),
+  getAuditLogs: () => apiRequest<any[]>('/admin/audit'),
 };

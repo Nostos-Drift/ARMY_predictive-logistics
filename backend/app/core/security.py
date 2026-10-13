@@ -1,16 +1,32 @@
 from datetime import datetime, timedelta, timezone
 from typing import Optional, Any
 from jose import jwt
+import warnings
+import bcrypt
 from passlib.context import CryptContext
 from app.core.config import settings
+
+# Resolve passlib / bcrypt 4.x metadata compatibility warning
+warnings.filterwarnings("ignore", message=".*passlib.handlers.bcrypt.*", category=UserWarning)
+if not hasattr(bcrypt, "__about__"):
+    class _BcryptAbout:
+        __version__ = getattr(bcrypt, "__version__", "4.0.0")
+    bcrypt.__about__ = _BcryptAbout()
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
-    return pwd_context.verify(plain_password, hashed_password)
+    try:
+        return bcrypt.checkpw(plain_password.encode("utf-8"), hashed_password.encode("utf-8"))
+    except Exception:
+        return pwd_context.verify(plain_password, hashed_password)
 
 def get_password_hash(password: str) -> str:
-    return pwd_context.hash(password)
+    try:
+        salt = bcrypt.gensalt()
+        return bcrypt.hashpw(password.encode("utf-8"), salt).decode("utf-8")
+    except Exception:
+        return pwd_context.hash(password)
 
 def create_access_token(subject: str | Any, role: str, location_id: Optional[str] = None, expires_delta: Optional[timedelta] = None) -> str:
     if expires_delta:

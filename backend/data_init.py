@@ -1,11 +1,13 @@
 import os
 import sys
 
-# Ensure data-generator can be executed
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "data-generator")))
-from seed_data import generate_seed_data
+# Seed database using app.db.seed
+from app.db.session import wait_for_db
+from app.db.seed import seed_database
 
 if __name__ == "__main__":
-    print("Initializing and seeding database...")
-    generate_seed_data()
-    print("Database initialization complete.")
+    print("[data_init] Waiting for database readiness...")
+    wait_for_db(max_retries=15, delay_seconds=2.0)
+    print("[data_init] Initializing and seeding database...")
+    seed_database()
+    print("[data_init] Database initialization complete.")

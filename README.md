@@ -99,41 +99,74 @@ flowchart LR
 
 ### Option A: One Command Docker Compose (Production Setup)
 ```bash
-# Start full stack: Database, Mosquitto MQTT, Backend, IoT Simulator, and Frontend
+# Start full stack: Database (PostGIS), Mosquitto MQTT, Backend, IoT Simulator, and Frontend
 docker compose up --build
 ```
 - **Web Dashboard**: [http://localhost:3000](http://localhost:3000)
 - **FastAPI OpenAPI Docs**: [http://localhost:8000/docs](http://localhost:8000/docs)
-- **MQTT Broker**: `localhost:1883`
+- **REST API v1 Base**: [http://localhost:8000/api/v1](http://localhost:8000/api/v1)
+- **WebSocket Streaming**: `ws://localhost:8000/ws/live?token=<JWT>`
+- **Mosquitto MQTT Broker**: `localhost:1883`
 
 ---
 
-### Option B: Local Standalone Development Run
+### Environment Variables Reference
+
+| Variable | Default Value | Description |
+|---|---|---|
+| `DATABASE_URL` | `postgresql://postgres:postgres@db:5432/predictive_logistics` | Primary database URI. For local offline runs, fall back to `sqlite:///./logistics.db`. |
+| `MQTT_BROKER_HOST` | `mqtt` (or `localhost`) | Mosquitto MQTT host for IoT sensor telemetry. |
+| `MQTT_BROKER_PORT` | `1883` | MQTT port. |
+| `SECRET_KEY` | `tactical-predictive-logistics-secret-key-national-hackathon-2026` | Cryptographic secret for signing JWT tokens. |
+| `ALGORITHM` | `HS256` | JWT algorithm. |
+| `ACCESS_TOKEN_EXPIRE_MINUTES` | `1440` | JWT expiration duration (24 hours). |
+| `CORS_ORIGINS` | `["http://localhost:3000","http://localhost:5173"]` | Allowed CORS origins for the frontend app. |
+
+---
+
+### Option B: Local Standalone Development Run (Zero-Dependency)
 
 #### 1. Backend & Data Seeding
 ```bash
-# Seed 2 years of synthetic history, topology, mountain passes, and vehicles
-python data-generator/seed_data.py
+# Set PYTHONPATH to include backend
+cd backend
 
-# Run all backend unit and integration tests (11/11 passing)
-python -m pytest backend/tests
+# Run idempotent database migration & seeding (PostGIS or SQLite)
+python -m app.db.seed
 
-# Start FastAPI backend server
-uvicorn backend.app.main:app --host 0.0.0.0 --port 8000 --reload
+# Run the complete test suite (19/19 tests passing)
+python -m pytest tests -v
+
+# Run the automated end-to-end smoke test
+python ../scripts/smoke_test.py --base-url http://localhost:8000
+
+# Start FastAPI backend server with hot reloading
+uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
 ```
 
-#### 2. Frontend Development Server
+#### 2. Database Connection Guide
+- **PostgreSQL in Docker**:
+  ```bash
+  psql -h localhost -p 5432 -U postgres -d predictive_logistics
+  # Password: postgres
+  ```
+- **SQLite Local File**:
+  The system automatically falls back to `logistics.db` located in the root repository folder if PostgreSQL is not reachable. You can query it directly with `sqlite3 logistics.db`.
+
+#### 3. Re-Seeding the Network
+The seeding script is completely idempotent:
 ```bash
-cd frontend
-npm install
-npm run dev
+python -m app.db.seed
 ```
-Open [http://localhost:5173](http://localhost:5173).
+This drops dynamic allocations, repopulates 2 Depots, 3 Transit Nodes, 8 Forward Posts, 2 years of daily weather & consumption records, vehicle fleets, and initial users (`planner`, `commander_alpha`, `admin`).
 
-#### 3. IoT Simulator (Optional)
-```bash
-python iot-simulator/simulator.py
-```
+#### 4. Troubleshooting & FAQ
+- **Port 5432 or 8000 already in use**:
+  Check running services (`netstat -ano | findstr 8000` or `docker ps`). If a local Postgres or web server is running, change host ports in `docker-compose.yml`.
+- **Alembic database revision conflicts**:
+  Run `alembic stamp head` from within the `backend/` directory to sync migration pointers.
+- **Air-gapped operation**:
+  All ML models (rule scales, XGBoost, Isolation Forest) and routing graphs are self-contained. The system requires zero external internet access at runtime.
 
 ---
 

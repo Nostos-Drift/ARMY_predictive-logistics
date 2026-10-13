@@ -139,13 +139,16 @@ class DoSEngine:
                     "daily_demand_p90": round(daily_p90, 1),
                     "dos_p50": dos_p50,
                     "dos_p90": dos_p90,
+                    "current_dos": dos_p50,
+                    "burn_rate_per_day": round(daily_p50, 1),
                     "lead_time_days": round(lead_time, 1),
                     "closure_risk": round(max_risk, 2),
                     "expected_closure_days": round(expected_closure_days, 1),
                     "required_reserve_days": round(required_reserve_days, 1),
                     "severity": severity,
                     "recommended_resupply_qty": resupply_needed,
-                    "explanation": explanation
+                    "explanation": explanation,
+                    "status_reason": explanation
                 })
 
         return results

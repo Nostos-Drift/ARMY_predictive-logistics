@@ -44,7 +44,7 @@ export default function App() {
 
   // WebSocket live notification feed
   useEffect(() => {
-    const wsUrl = (import.meta.env.VITE_API_URL || 'http://localhost:8000')
+    const wsUrl = (import.meta.env.VITE_WS_URL || import.meta.env.VITE_API_URL || 'http://localhost:8001')
       .replace('http://', 'ws://')
       .replace('https://', 'wss://')
       .replace('/api/v1', '') + '/api/v1/ws/live';

@@ -81,7 +81,9 @@ class IoTSimulator:
                         # Small drop
                         drop = random.uniform(0.1, 0.4)
                         stocks[class_id] = max(0.0, stocks[class_id] - drop)
-                        self.publish_payload(f"logistics/telemetry/{loc_id}/{class_id}", {
+                        # Section 3: publish to sensors/{location_id}/tank or sensors/{location_id}/stock
+                        topic_name = f"sensors/{loc_id}/tank" if class_id == "fuel_pol" else f"sensors/{loc_id}/stock"
+                        self.publish_payload(topic_name, {
                             "location_id": loc_id,
                             "class_id": class_id,
                             "quantity": round(stocks[class_id], 1),
@@ -95,7 +97,8 @@ class IoTSimulator:
                     v["lng"] += (0.0006 * v["heading"])
                     if v["lat"] > 34.65 or v["lat"] < 34.15:
                         v["heading"] *= -1  # reverse heading
-                    self.publish_payload(f"logistics/telemetry/vehicle/{v['id']}", {
+                    # Section 3: publish to vehicles/{vehicle_id}/gps
+                    self.publish_payload(f"vehicles/{v['id']}/gps", {
                         "vehicle_id": v["id"],
                         "lat": round(v["lat"], 5),
                         "lng": round(v["lng"], 5),

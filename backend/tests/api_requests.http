@@ -1,0 +1,265 @@
+### ====================================================================
+### TACTICAL PREDICTIVE LOGISTICS MANAGEMENT SYSTEM - REST API TEST SUITE
+### ====================================================================
+@baseUrl = http://localhost:8000
+@plannerToken = {{loginPlanner.response.body.access_token}}
+@adminToken = {{loginAdmin.response.body.access_token}}
+@commanderToken = {{loginCommander.response.body.access_token}}
+
+### 1. Health & Subsystem Readiness
+GET {{baseUrl}}/health
+Accept: application/json
+
+### 1b. Deep Diagnostics (DB, MQTT, Scheduler, ML Models)
+GET {{baseUrl}}/api/v1/health/deep
+Accept: application/json
+
+### --------------------------------------------------------------------
+### 2. Authentication & RBAC
+### --------------------------------------------------------------------
+
+# @name loginPlanner
+POST {{baseUrl}}/api/v1/auth/login
+Content-Type: application/json
+
+{
+  "username": "planner",
+  "password": "planner123"
+}
+
+###
+# @name loginAdmin
+POST {{baseUrl}}/api/v1/auth/login
+Content-Type: application/json
+
+{
+  "username": "admin",
+  "password": "admin123"
+}
+
+###
+# @name loginCommander
+POST {{baseUrl}}/api/v1/auth/login
+Content-Type: application/json
+
+{
+  "username": "commander_alpha",
+  "password": "alpha123"
+}
+
+### Current User Profile
+GET {{baseUrl}}/api/v1/auth/me
+Authorization: Bearer {{plannerToken}}
+
+### --------------------------------------------------------------------
+### 3. Locations Topology
+### --------------------------------------------------------------------
+
+### Get All Locations (Depots, Transit, Forward Posts)
+GET {{baseUrl}}/api/v1/locations
+Authorization: Bearer {{plannerToken}}
+
+### Get Specific Location Status (Post Alpha)
+GET {{baseUrl}}/api/v1/locations/post_alpha/status
+Authorization: Bearer {{plannerToken}}
+
+### --------------------------------------------------------------------
+### 4. Stock & Inventory Management
+### --------------------------------------------------------------------
+
+### Get Stock Levels
+GET {{baseUrl}}/api/v1/stock?location_id=post_alpha
+Authorization: Bearer {{plannerToken}}
+
+### Record Manual Physical Dip Measurement
+POST {{baseUrl}}/api/v1/stock/manual
+Authorization: Bearer {{commanderToken}}
+Content-Type: application/json
+
+{
+  "location_id": "post_alpha",
+  "class_id": "fuel_pol",
+  "quantity": 3150.0,
+  "remarks": "Manual dip stick measurement after heavy snowstorm"
+}
+
+### --------------------------------------------------------------------
+### 5. Days of Supply (DoS) & Predictive Forecasts
+### --------------------------------------------------------------------
+
+### System-Wide DoS Calculations (Critical Rule Applied)
+GET {{baseUrl}}/api/v1/dos
+Authorization: Bearer {{plannerToken}}
+
+### DoS for Specific Location
+GET {{baseUrl}}/api/v1/dos/post_alpha
+Authorization: Bearer {{plannerToken}}
+
+### Quantile Demand Forecast (P10/P50/P90 + SHAP Explanation)
+GET {{baseUrl}}/api/v1/forecast?location_id=post_alpha&class_id=fuel_pol&horizon_days=7
+Authorization: Bearer {{plannerToken}}
+
+### --------------------------------------------------------------------
+### 6. Alerts & Acknowledgements
+### --------------------------------------------------------------------
+
+### Get Active Alerts
+GET {{baseUrl}}/api/v1/alerts?location_id=post_alpha
+Authorization: Bearer {{plannerToken}}
+
+### Alerts Summary Matrix
+GET {{baseUrl}}/api/v1/alerts/summary
+Authorization: Bearer {{plannerToken}}
+
+### --------------------------------------------------------------------
+### 7. Transportation Graph & Vehicles
+### --------------------------------------------------------------------
+
+### Get Road Edge Network (GeoJSON FeatureCollection)
+GET {{baseUrl}}/api/v1/routes/graph
+Authorization: Bearer {{plannerToken}}
+
+### Get Road Closure Risk Scores
+GET {{baseUrl}}/api/v1/routes/risk
+Authorization: Bearer {{plannerToken}}
+
+### List Fleet Vehicles & Status
+GET {{baseUrl}}/api/v1/vehicles
+Authorization: Bearer {{plannerToken}}
+
+### --------------------------------------------------------------------
+### 8. Movement Optimization (OR-Tools CVRP & Failover)
+### --------------------------------------------------------------------
+
+### Generate Draft Resupply Plan (Auto-selects Truck, Helo, or Porter)
+POST {{baseUrl}}/api/v1/plan/generate
+Authorization: Bearer {{plannerToken}}
+Content-Type: application/json
+
+{
+  "target_locations": ["post_alpha", "post_delta"],
+  "closed_edge_ids": ["edge_kestrel_pass"],
+  "urgency_filter": "critical"
+}
+
+### List Movement Plans
+GET {{baseUrl}}/api/v1/plan
+Authorization: Bearer {{plannerToken}}
+
+### --------------------------------------------------------------------
+### 9. What-If Scenario Modeling
+### --------------------------------------------------------------------
+
+### Run Simulation Scenario (Memory Isolated, Zero DB Mutation)
+# @name runScenario
+POST {{baseUrl}}/api/v1/scenario/run
+Authorization: Bearer {{plannerToken}}
+Content-Type: application/json
+
+{
+  "name": "Simulated Blizzard on Kestrel Pass + Arctic Cold Front",
+  "closed_edge_ids": ["edge_kestrel_pass"],
+  "temp_drop_c": -15.0,
+  "strength_multiplier_pct": 20.0,
+  "convoy_delay_days": 8.0,
+  "disabled_modes": []
+}
+
+### Compare Scenario vs Baseline
+POST {{baseUrl}}/api/v1/scenario/compare
+Authorization: Bearer {{plannerToken}}
+Content-Type: application/json
+
+{
+  "scenario_id_1": null,
+  "scenario_id_2": "{{runScenario.response.body.id}}"
+}
+
+### --------------------------------------------------------------------
+### 10. Winter Pre-Positioning Recommender
+### --------------------------------------------------------------------
+
+### Generate Sized Pre-Positioning Allocation (P90 Demand + Lead Time)
+GET {{baseUrl}}/api/v1/prepositioning?horizon_weeks=12
+Authorization: Bearer {{plannerToken}}
+
+### --------------------------------------------------------------------
+### 11. Operational Analytics & KPIs
+### --------------------------------------------------------------------
+
+### Real-Time Command KPIs (<300ms SLA)
+GET {{baseUrl}}/api/v1/analytics/kpis
+Authorization: Bearer {{plannerToken}}
+
+### Forecast Accuracy (MAPE per supply class)
+GET {{baseUrl}}/api/v1/analytics/forecast-accuracy
+Authorization: Bearer {{plannerToken}}
+
+### Anomalies (Isolation Forest + Z-Score)
+GET {{baseUrl}}/api/v1/analytics/anomalies
+Authorization: Bearer {{plannerToken}}
+
+### --------------------------------------------------------------------
+### 12. Offline PWA Synchronization
+### --------------------------------------------------------------------
+
+### Push Batched Offline Actions with Idempotency Key
+POST {{baseUrl}}/api/v1/sync/push
+Authorization: Bearer {{commanderToken}}
+Content-Type: application/json
+
+{
+  "items": [
+    {
+      "idempotency_key": "sync-req-client-001-abc",
+      "client_id": "field_tablet_alpha",
+      "action": "MANUAL_STOCK",
+      "client_timestamp": "2026-10-13T12:00:00Z",
+      "payload": {
+        "location_id": "post_alpha",
+        "class_id": "fuel_pol",
+        "quantity": 2980.0,
+        "remarks": "Offline audit dip check"
+      }
+    }
+  ]
+}
+
+### Pull Incremental Delta Changes Since Timestamp
+GET {{baseUrl}}/api/v1/sync/pull?since=2026-10-01T00:00:00Z
+Authorization: Bearer {{commanderToken}}
+
+### --------------------------------------------------------------------
+### 13. System Administration
+### --------------------------------------------------------------------
+
+### View Global Operational Parameters
+GET {{baseUrl}}/api/v1/admin/config
+Authorization: Bearer {{adminToken}}
+
+### View Immutable Audit Trail
+GET {{baseUrl}}/api/v1/admin/audit
+Authorization: Bearer {{adminToken}}
+
+### --------------------------------------------------------------------
+### 14. Demo Story Workflow (Hackathon Presentation)
+### --------------------------------------------------------------------
+
+### Step 1: Query Demo Status (Initial Normal State)
+GET {{baseUrl}}/api/v1/demo/status
+Authorization: Bearer {{plannerToken}}
+
+### Step 2: Inject Avalanche Road Closure on Pass
+POST {{baseUrl}}/api/v1/demo/inject
+Authorization: Bearer {{plannerToken}}
+Content-Type: application/json
+
+{
+  "event_type": "road_closure",
+  "target_location_id": "post_alpha",
+  "target_edge_id": "edge_kestrel_pass"
+}
+
+### Step 3: Fast Reset System State (<5s SLA)
+POST {{baseUrl}}/api/v1/demo/reset
+Authorization: Bearer {{plannerToken}}

@@ -8,7 +8,8 @@ from sqlalchemy.orm import Session
 import xgboost as xgb
 import shap
 
-from app.models.models import ConsumptionHistory, Location, SupplyClass
+from app.models.models import ConsumptionHistory, Location, SupplyClass, ModelRegistry
+from datetime import datetime, timezone
 
 class DemandForecaster:
     """
@@ -266,13 +267,55 @@ class DemandForecaster:
                 explanation = {"summary": "Standard linear scale"}
 
             forecasts.append({
-                "date": forecast_date,
+                "date": str(forecast_date),
                 "p10": p10,
                 "p50": p50,
                 "p90": p90,
                 "explanation": explanation
             })
 
+        return forecasts
+
+    def fallback_rule_based_forecast(
+        self,
+        db: Session,
+        location: Location,
+        class_id: str,
+        horizon_days: int = 14
+    ) -> List[Dict[str, Any]]:
+        """
+        Deterministic, safe, rule-based fallback forecasting that NEVER crashes the API.
+        Used when ML model inference fails or model files are unavailable.
+        """
+        strength = max(1, location.strength or 50)
+        alt = location.altitude_m or 3000.0
+        today = date.today()
+        scales = {
+            "rations": 1.5,
+            "fuel_pol": 3.0,
+            "water": 3.0,
+            "medical": 0.08,
+            "ammunition": 0.05,
+            "batteries": 0.25
+        }
+        base_rate = scales.get(class_id, 1.0)
+        alt_bonus = max(0.0, (alt - 2500.0) / 1000.0 * 0.05)
+        daily_p50 = round(strength * base_rate * (1.0 + alt_bonus), 1)
+
+        forecasts = []
+        for day_offset in range(1, horizon_days + 1):
+            fdate = today + timedelta(days=day_offset)
+            forecasts.append({
+                "date": str(fdate),
+                "p10": round(daily_p50 * 0.85, 1),
+                "p50": daily_p50,
+                "p90": round(daily_p50 * 1.25, 1),
+                "explanation": {
+                    "method": "Deterministic Rule-Based Fallback Engine",
+                    "factors": [f"Strength: {strength}", f"Altitude bonus: {alt_bonus*100:.1f}%"],
+                    "summary": f"Fallback rule-based estimate for {location.name} ({class_id}). ML confidence marked low."
+                }
+            })
         return forecasts
 
 forecaster = DemandForecaster()

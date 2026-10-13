@@ -1,7 +1,8 @@
 import os
-from pydantic_settings import BaseSettings
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
+    model_config = SettingsConfigDict(case_sensitive=True)
     PROJECT_NAME: str = "Forward Predictive Logistics Management System"
     VERSION: str = "1.0.0"
     API_V1_STR: str = "/api/v1"
@@ -26,8 +27,5 @@ class Settings(BaseSettings):
     DOS_CRITICAL_THRESHOLD: float = 7.0  # days
     DOS_WARNING_THRESHOLD: float = 14.0  # days
     DOS_WATCH_THRESHOLD: float = 21.0    # days
-
-    class Config:
-        case_sensitive = True
 
 settings = Settings()
