@@ -15,12 +15,19 @@ export default {
           hover: '#182238',
           accent: '#0284c7'
         },
+        palette: {
+          graphite: '#212523',
+          olive: '#5a6851',
+          sand: '#d5d0c3',
+          amber: '#ba834a',
+          ivory: '#f5f4ef',
+        },
         tactical: {
-          emerald: '#10b981',
-          amber: '#f59e0b',
-          crimson: '#ef4444',
-          cyan: '#06b6d4',
-          slate: '#64748b'
+          emerald: '#5a6851',
+          amber: '#ba834a',
+          crimson: '#c0392b',
+          cyan: '#3b6b88',
+          slate: '#4a5348'
         }
       },
       fontFamily: {

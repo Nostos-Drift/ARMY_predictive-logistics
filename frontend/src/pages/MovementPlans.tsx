@@ -1,32 +1,46 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   Truck,
   Plane,
   Footprints,
   ShieldCheck,
   CheckCircle2,
-  Clock,
-  AlertTriangle,
-  RotateCw,
   Plus,
-  Send,
-  Calendar
+  Calendar,
+  Route,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
+import {
+  ResponsiveContainer,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  Tooltip as RechartsTooltip,
+  CartesianGrid,
+} from 'recharts';
 import { api } from '../api/client';
+import { useLogistics } from '../context/LogisticsContext';
+import { TacticalMap } from '../components/TacticalMap';
 
 export const MovementPlans: React.FC = () => {
+  const { locations } = useLogistics();
   const [plans, setPlans] = useState<any[]>([]);
   const [selectedPlan, setSelectedPlan] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState(false);
   const [urgencyFilter, setUrgencyFilter] = useState<'all' | 'critical_only'>('all');
   const [actionNotice, setActionNotice] = useState<string | null>(null);
+  const [showManifest, setShowManifest] = useState(false);
+
+  const locMap = useMemo(() => new Map(locations.map((l) => [l.id, l])), [locations]);
 
   const loadPlans = async () => {
     try {
       const data = await api.getPlans();
-      setPlans(data);
-      if (data.length > 0 && !selectedPlan) {
+      setPlans(data || []);
+      if (data && data.length > 0 && !selectedPlan) {
         setSelectedPlan(data[0]);
       } else if (selectedPlan) {
         const refreshed = data.find((p: any) => p.id === selectedPlan.id);
@@ -47,10 +61,10 @@ export const MovementPlans: React.FC = () => {
     setGenerating(true);
     try {
       const newPlan = await api.generatePlan(undefined, urgencyFilter);
-      setActionNotice(`Generated Movement Plan #${newPlan.id.slice(0, 8)} with ${newPlan.legs.length} legs.`);
+      setActionNotice(`Plan #${newPlan.id.slice(0, 8)} generated with ${newPlan.legs?.length || 0} legs.`);
       await loadPlans();
       setSelectedPlan(newPlan);
-      setTimeout(() => setActionNotice(null), 4000);
+      setTimeout(() => setActionNotice(null), 3500);
     } catch (err: any) {
       alert(`Error generating plan: ${err.message}`);
     } finally {
@@ -61,10 +75,10 @@ export const MovementPlans: React.FC = () => {
   const handleApprovePlan = async (planId: string) => {
     try {
       const approved = await api.approvePlan(planId);
-      setActionNotice(`Plan #${planId.slice(0, 8)} APPROVED and submitted to dispatch.`);
+      setActionNotice(`Plan #${planId.slice(0, 8)} authorized and released to dispatch.`);
       setSelectedPlan(approved);
       await loadPlans();
-      setTimeout(() => setActionNotice(null), 4000);
+      setTimeout(() => setActionNotice(null), 3500);
     } catch (err: any) {
       alert(`Error approving plan: ${err.message}`);
     }
@@ -73,33 +87,49 @@ export const MovementPlans: React.FC = () => {
   const getModeIcon = (mode: string) => {
     switch (mode) {
       case 'helicopter':
-        return <Plane className="w-4 h-4 text-sky-400" />;
+        return <Plane className="w-3.5 h-3.5 text-[#5a6851]" />;
       case 'mule_porter':
-        return <Footprints className="w-4 h-4 text-amber-400" />;
+      case 'porter_column':
+        return <Footprints className="w-3.5 h-3.5 text-[#ba834a]" />;
       default:
-        return <Truck className="w-4 h-4 text-emerald-400" />;
+        return <Truck className="w-3.5 h-3.5 text-[#5a6851]" />;
     }
   };
 
+  // Cargo Composition by Supply Category
+  const cargoCompositionData = useMemo(() => {
+    if (!selectedPlan?.legs) return [];
+    const classTotals: Record<string, number> = {};
+
+    selectedPlan.legs.forEach((leg: any) => {
+      const key = leg.class_id || 'general';
+      classTotals[key] = (classTotals[key] || 0) + Math.round(leg.quantity);
+    });
+
+    return Object.entries(classTotals).map(([name, qty]) => ({
+      category: name.replace('_', ' ').toUpperCase(),
+      quantity: qty,
+    }));
+  }, [selectedPlan]);
+
   if (loading) {
     return (
-      <div className="flex items-center justify-center min-h-[400px]">
-        <div className="w-8 h-8 border-4 border-sky-500 border-t-transparent rounded-full animate-spin" />
+      <div className="flex items-center justify-center min-h-[300px]">
+        <div className="text-xs text-[#212523]/60">Loading dispatch plans...</div>
       </div>
     );
   }
 
   return (
-    <div className="space-y-6">
-      {/* Header bar */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
+    <div className="p-4 sm:p-6 max-w-7xl mx-auto space-y-4 font-sans text-[#212523]">
+      {/* Header */}
+      <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#d5d0c3]">
         <div>
-          <h1 className="text-xl font-bold text-slate-100 font-mono flex items-center gap-2">
-            <span>TACTICAL MOVEMENT & CONVOY DISPATCH PLANS</span>
-            <span className="px-2 py-0.5 rounded text-xs bg-sky-500/20 text-sky-400 font-mono">OR-Tools VRP</span>
+          <h1 className="text-lg font-bold text-[#212523] tracking-tight">
+            Route Plans
           </h1>
-          <p className="text-xs text-slate-400 mt-0.5">
-            Automated multi-modal route optimization prioritizing DoS deficits and weather-affected mountain passes.
+          <p className="text-xs text-[#212523]/60 mt-0.5">
+            OR-Tools Vehicle Routing Problem (VRP) solver with multimodal road and aerial dispatch.
           </p>
         </div>
 
@@ -107,187 +137,266 @@ export const MovementPlans: React.FC = () => {
           <select
             value={urgencyFilter}
             onChange={(e: any) => setUrgencyFilter(e.target.value)}
-            className="px-3 py-1.5 bg-command-card border border-command-border text-slate-200 text-xs rounded-lg font-mono"
+            className="px-2 py-1.5 bg-[#f5f4ef] border border-[#d5d0c3] text-[#212523] rounded text-xs focus:outline-none"
           >
-            <option value="all">Replenish All Vulnerabilities</option>
+            <option value="all">All Vulnerabilities</option>
             <option value="critical_only">Critical Deficits Only</option>
           </select>
 
           <button
             onClick={handleGeneratePlan}
             disabled={generating}
-            className="px-4 py-2 bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white rounded-lg text-xs font-semibold flex items-center space-x-1.5 transition shadow"
+            className="px-3 py-1.5 bg-[#5a6851] hover:bg-[#5a6851]/90 text-white rounded text-xs font-medium flex items-center space-x-1.5 transition border border-[#5a6851] shadow-xs disabled:opacity-50"
           >
-            {generating ? (
-              <RotateCw className="w-4 h-4 animate-spin" />
-            ) : (
-              <Plus className="w-4 h-4" />
-            )}
-            <span>Generate New Plan</span>
+            <Plus className={`w-3.5 h-3.5 ${generating ? 'animate-spin' : ''}`} />
+            <span>{generating ? 'Optimizing...' : 'Generate Plan'}</span>
           </button>
         </div>
       </div>
 
       {actionNotice && (
-        <div className="p-3 bg-emerald-950/60 border border-emerald-600/60 text-emerald-300 text-xs rounded-lg flex items-center gap-2 font-mono">
-          <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-          <span>{actionNotice}</span>
+        <div className="bg-white border border-[#5a6851] text-[#212523] text-xs px-3 py-2 rounded flex items-center space-x-2 shadow-xs">
+          <CheckCircle2 className="w-4 h-4 text-[#5a6851] flex-shrink-0" />
+          <span className="font-medium">{actionNotice}</span>
         </div>
       )}
 
-      {/* Main Grid: Plan List (Left) + Selected Plan Detail (Right) */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Plans List Column */}
-        <div className="space-y-3">
-          <h3 className="text-xs font-mono uppercase text-slate-400">Movement Plans Archive ({plans.length})</h3>
+      {/* Primary Visual: Route GIS Map */}
+      <div className="bg-white border border-[#d5d0c3] rounded-md overflow-hidden shadow-xs">
+        <div className="px-3 py-2 bg-[#f5f4ef] border-b border-[#d5d0c3] flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex items-center space-x-2">
+            <Route className="w-3.5 h-3.5 text-[#5a6851]" />
+            <span className="font-semibold text-[#212523]">
+              Active Routing Geometry & Convoy Corridor
+            </span>
+          </div>
 
-          <div className="space-y-2 max-h-[600px] overflow-y-auto">
+          {/* Compact Plan Selector Strip */}
+          <div className="flex items-center space-x-1">
             {plans.map((p) => {
               const isSelected = selectedPlan?.id === p.id;
-              const isApproved = p.status === 'approved';
-
               return (
                 <button
                   key={p.id}
                   onClick={() => setSelectedPlan(p)}
-                  className={`w-full text-left p-3.5 rounded-xl border transition flex flex-col justify-between ${
+                  className={`px-2 py-1 rounded text-[11px] font-mono-num transition ${
                     isSelected
-                      ? 'bg-command-hover border-sky-500 ring-1 ring-sky-500/50'
-                      : 'bg-command-card border-command-border hover:border-slate-700'
+                      ? 'bg-white text-[#212523] font-semibold border border-[#d5d0c3] shadow-xs'
+                      : 'text-[#212523]/70 hover:bg-[#d5d0c3]/40 border border-transparent'
                   }`}
                 >
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="font-mono text-xs font-bold text-slate-100">
-                      PLAN #{p.id.slice(0, 8).toUpperCase()}
-                    </span>
-                    <span className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold ${
-                      isApproved ? 'bg-emerald-500/20 text-emerald-400' : 'bg-amber-500/20 text-amber-400'
-                    }`}>
-                      {p.status.toUpperCase()}
-                    </span>
-                  </div>
-
-                  <div className="text-xs text-slate-300 font-sans line-clamp-1 mb-2">
-                    {p.notes || `${p.legs.length} dispatch legs scheduled`}
-                  </div>
-
-                  <div className="text-[11px] text-slate-400 font-mono flex items-center justify-between border-t border-command-border/60 pt-2">
-                    <span>Legs: {p.legs.length}</span>
-                    <span>Risk: {(p.total_risk_score * 100).toFixed(0)}%</span>
-                    <span>{new Date(p.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
-                  </div>
+                  #{p.id.slice(0, 6)} ({p.legs?.length || 0} legs)
                 </button>
               );
             })}
           </div>
         </div>
 
-        {/* Selected Plan Details & Legs Table */}
-        <div className="lg:col-span-2 space-y-4">
-          {selectedPlan ? (
-            <div className="bg-command-card border border-command-border rounded-xl p-5 shadow-lg space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-command-border pb-3">
-                <div>
-                  <div className="flex items-center space-x-2">
-                    <h2 className="text-base font-bold text-slate-100 font-mono">
-                      PLAN #{selectedPlan.id.slice(0, 8).toUpperCase()}
-                    </h2>
-                    <span className={`px-2 py-0.5 rounded text-xs font-mono font-bold ${
-                      selectedPlan.status === 'approved' ? 'bg-emerald-500/20 text-emerald-400' : 'bg-amber-500/20 text-amber-400'
-                    }`}>
-                      {selectedPlan.status.toUpperCase()}
-                    </span>
-                  </div>
-                  <div className="text-xs text-slate-400 mt-0.5">
-                    Created by {selectedPlan.created_by} at {new Date(selectedPlan.created_at).toLocaleString()}
-                  </div>
-                </div>
+        <div className="h-[340px] w-full relative">
+          <TacticalMap className="w-full h-full" />
+        </div>
+      </div>
 
-                {selectedPlan.status === 'draft' && (
-                  <button
-                    onClick={() => handleApprovePlan(selectedPlan.id)}
-                    className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-semibold flex items-center space-x-1.5 transition shadow"
-                  >
-                    <ShieldCheck className="w-4 h-4" />
-                    <span>Authorize & Approve Plan</span>
-                  </button>
-                )}
+      {/* Selected Plan Overview Strip */}
+      {selectedPlan && (
+        <div className="p-3 bg-white border border-[#d5d0c3] rounded-md flex flex-wrap items-center justify-between gap-3 text-xs shadow-xs">
+          <div className="flex flex-wrap items-center gap-4">
+            <div>
+              <span className="text-[10px] text-[#212523]/60 uppercase font-medium">Plan ID</span>
+              <div className="font-semibold text-[#212523] font-mono-num">#{selectedPlan.id.slice(0, 8)}</div>
+            </div>
 
-                {selectedPlan.status === 'approved' && (
-                  <div className="text-xs text-emerald-400 font-mono flex items-center gap-1.5">
-                    <CheckCircle2 className="w-4 h-4" />
-                    <span>Approved by {selectedPlan.approved_by || 'Planner Col. Sharma'}</span>
-                  </div>
-                )}
-              </div>
-
-              {/* Legs breakdown table */}
+            <div>
+              <span className="text-[10px] text-[#212523]/60 uppercase font-medium">Status</span>
               <div>
-                <h4 className="text-xs font-mono uppercase text-slate-400 mb-2">
-                  Dispatch Manifest & Legs ({selectedPlan.legs.length})
-                </h4>
-
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs border-collapse">
-                    <thead>
-                      <tr className="border-b border-command-border text-slate-400 font-mono uppercase bg-slate-900/60">
-                        <th className="py-2.5 px-3">Mode</th>
-                        <th className="py-2.5 px-3">From</th>
-                        <th className="py-2.5 px-3">Destination</th>
-                        <th className="py-2.5 px-3">Cargo Class</th>
-                        <th className="py-2.5 px-3">Quantity</th>
-                        <th className="py-2.5 px-3">ETD & ETA</th>
-                        <th className="py-2.5 px-3 text-right">Leg Risk</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-command-border font-sans">
-                      {selectedPlan.legs.map((leg: any) => {
-                        const isHighRisk = leg.risk_score > 0.3;
-                        return (
-                          <tr key={leg.id} className="hover:bg-command-hover transition">
-                            <td className="py-3 px-3">
-                              <div className="flex items-center space-x-1.5 font-mono capitalize">
-                                {getModeIcon(leg.mode)}
-                                <span>{leg.mode.replace('_', ' ')}</span>
-                              </div>
-                            </td>
-                            <td className="py-3 px-3 font-mono text-slate-300">
-                              {leg.from_location_id.replace('_', ' ').toUpperCase()}
-                            </td>
-                            <td className="py-3 px-3 font-medium text-slate-100 font-mono">
-                              {leg.to_location_id.replace('_', ' ').toUpperCase()}
-                            </td>
-                            <td className="py-3 px-3 text-slate-300 capitalize">
-                              {leg.class_id.replace('_', ' ')}
-                            </td>
-                            <td className="py-3 px-3 font-mono font-bold text-sky-400">
-                              {leg.quantity.toLocaleString()}
-                            </td>
-                            <td className="py-3 px-3 font-mono text-slate-400 text-[11px]">
-                              <div>ETD: {new Date(leg.depart_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</div>
-                              <div>ETA: {new Date(leg.eta).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</div>
-                            </td>
-                            <td className="py-3 px-3 text-right font-mono">
-                              <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                                isHighRisk ? 'bg-red-500/20 text-red-400' : 'bg-emerald-500/20 text-emerald-400'
-                              }`}>
-                                {(leg.risk_score * 100).toFixed(0)}%
-                              </span>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
+                <span
+                  className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
+                    selectedPlan.status === 'approved'
+                      ? 'bg-[#5a6851]/15 text-[#5a6851]'
+                      : 'bg-[#ba834a]/15 text-[#ba834a]'
+                  }`}
+                >
+                  {selectedPlan.status.toUpperCase()}
+                </span>
               </div>
             </div>
-          ) : (
-            <div className="bg-command-card border border-command-border rounded-xl p-10 text-center text-slate-500 text-xs">
-              No movement plan selected. Click "Generate New Plan" to run optimizer.
+
+            <div>
+              <span className="text-[10px] text-[#212523]/60 uppercase font-medium">Dispatched Legs</span>
+              <div className="font-semibold text-[#212523] font-mono-num">{selectedPlan.legs?.length || 0} columns</div>
             </div>
+
+            <div>
+              <span className="text-[10px] text-[#212523]/60 uppercase font-medium">Risk Index</span>
+              <div className="font-semibold text-[#212523] font-mono-num">
+                {Math.round((selectedPlan.total_risk_score || 0.2) * 100)}%
+              </div>
+            </div>
+          </div>
+
+          {selectedPlan.status !== 'approved' && (
+            <button
+              onClick={() => handleApprovePlan(selectedPlan.id)}
+              className="px-3 py-1.5 bg-[#5a6851] text-white hover:bg-[#5a6851]/90 rounded text-xs font-medium flex items-center space-x-1.5 transition shadow-xs"
+            >
+              <ShieldCheck className="w-3.5 h-3.5" />
+              <span>Authorize & Dispatch</span>
+            </button>
           )}
         </div>
+      )}
+
+      {/* Supporting Visuals: Movement Timeline & Cargo Composition */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        {/* Visual 1: Movement Timeline */}
+        <div className="bg-white border border-[#d5d0c3] rounded-md p-4 space-y-3 shadow-xs">
+          <div className="flex items-center justify-between">
+            <div>
+              <h2 className="text-xs font-semibold text-[#212523] uppercase tracking-wider">
+                Movement Timeline
+              </h2>
+              <span className="text-[11px] text-[#212523]/60">
+                Leg manifests, modal assignments, and ETAs
+              </span>
+            </div>
+            <span className="text-[11px] text-[#212523]/60 font-mono-num">
+              {selectedPlan?.legs?.length || 0} legs
+            </span>
+          </div>
+
+          <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
+            {selectedPlan?.legs?.map((leg: any, idx: number) => {
+              const fromName = locMap.get(leg.from_location_id)?.name.replace('Base Logistics Depot ', 'Depot ').replace('Forward Post ', 'FP ') || leg.from_location_id;
+              const toName = locMap.get(leg.to_location_id)?.name.replace('Forward Post ', 'FP ') || leg.to_location_id;
+
+              return (
+                <div
+                  key={leg.id || idx}
+                  className="p-2.5 bg-[#f5f4ef] rounded border border-[#d5d0c3] hover:border-[#5a6851] transition flex items-center justify-between text-xs"
+                >
+                  <div className="flex items-center space-x-2.5">
+                    <div className="p-1.5 rounded bg-white border border-[#d5d0c3]">
+                      {getModeIcon(leg.mode)}
+                    </div>
+                    <div>
+                      <div className="font-semibold text-[#212523]">
+                        {fromName} → {toName}
+                      </div>
+                      <div className="text-[11px] text-[#212523]/60">
+                        {leg.vehicle_id || 'Column 01'} · {leg.class_id} ({Math.round(leg.quantity).toLocaleString()})
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="text-right font-mono-num">
+                    <div className="text-[#212523] font-medium">
+                      {leg.eta ? new Date(leg.eta).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'ETA 4.5h'}
+                    </div>
+                    <div className="text-[10px] text-[#212523]/60">
+                      Risk: {Math.round((leg.risk_score || 0.2) * 100)}%
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Visual 2: Cargo Composition */}
+        <div className="bg-white border border-[#d5d0c3] rounded-md p-4 space-y-3 shadow-xs">
+          <div className="flex items-center justify-between">
+            <div>
+              <h2 className="text-xs font-semibold text-[#212523] uppercase tracking-wider">
+                Cargo Composition
+              </h2>
+              <span className="text-[11px] text-[#212523]/60">
+                Quantity dispatched by supply class in this plan
+              </span>
+            </div>
+            <span className="text-[11px] text-[#212523]/60 font-mono-num">Plan #{selectedPlan?.id.slice(0, 6)}</span>
+          </div>
+
+          <div className="h-60 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart
+                data={cargoCompositionData}
+                layout="vertical"
+                margin={{ top: 10, right: 20, left: 60, bottom: 5 }}
+              >
+                <CartesianGrid strokeDasharray="3 3" stroke="#d5d0c3" opacity={0.6} horizontal={false} />
+                <XAxis type="number" stroke="#212523" opacity={0.6} fontSize={10} />
+                <YAxis dataKey="category" type="category" stroke="#212523" opacity={0.6} fontSize={10} />
+                <RechartsTooltip
+                  contentStyle={{
+                    backgroundColor: '#ffffff',
+                    borderColor: '#d5d0c3',
+                    borderRadius: '4px',
+                    fontSize: '11px',
+                    color: '#212523',
+                  }}
+                  formatter={(val: any) => [`${val.toLocaleString()} units`, 'Dispatched Qty']}
+                />
+                <Bar dataKey="quantity" fill="#5a6851" radius={[0, 2, 2, 0]} barSize={16} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+      </div>
+
+      {/* Expandable Manifest Records */}
+      <div className="bg-white border border-[#d5d0c3] rounded-md overflow-hidden shadow-xs">
+        <button
+          onClick={() => setShowManifest(!showManifest)}
+          className="w-full p-3 bg-[#f5f4ef] flex items-center justify-between text-xs font-semibold text-[#212523] hover:bg-[#d5d0c3]/40 transition"
+        >
+          <div className="flex items-center space-x-2">
+            <Calendar className="w-4 h-4 text-[#5a6851]" />
+            <span>Complete Dispatch Manifest ({selectedPlan?.legs?.length || 0} Columns)</span>
+          </div>
+          <div className="flex items-center space-x-1.5 text-[#212523]/60">
+            <span className="text-[11px]">{showManifest ? 'Hide' : 'Show Manifest'}</span>
+            {showManifest ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+          </div>
+        </button>
+
+        {showManifest && (
+          <div className="p-3 border-t border-[#d5d0c3] overflow-x-auto">
+            <table className="w-full text-left text-xs border-collapse font-mono-num">
+              <thead>
+                <tr className="border-b border-[#d5d0c3] text-[#212523]/70 bg-[#f5f4ef] font-sans">
+                  <th className="py-2 px-3">Leg</th>
+                  <th className="py-2 px-3">Origin</th>
+                  <th className="py-2 px-3">Destination</th>
+                  <th className="py-2 px-3">Asset</th>
+                  <th className="py-2 px-3">Cargo Class</th>
+                  <th className="py-2 px-3 text-right">Payload</th>
+                  <th className="py-2 px-3 text-right">Risk</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#d5d0c3] text-[#212523]">
+                {selectedPlan?.legs?.map((leg: any, idx: number) => (
+                  <tr key={leg.id || idx} className="hover:bg-[#f5f4ef]/50">
+                    <td className="py-2 px-3 font-semibold">#{idx + 1}</td>
+                    <td className="py-2 px-3 font-sans text-[#212523]/80">
+                      {locMap.get(leg.from_location_id)?.name || leg.from_location_id}
+                    </td>
+                    <td className="py-2 px-3 font-sans font-medium">
+                      {locMap.get(leg.to_location_id)?.name || leg.to_location_id}
+                    </td>
+                    <td className="py-2 px-3 font-sans text-[#212523]/70">{leg.vehicle_id}</td>
+                    <td className="py-2 px-3 font-sans">{leg.class_id}</td>
+                    <td className="py-2 px-3 text-right font-semibold">
+                      {Math.round(leg.quantity).toLocaleString()}
+                    </td>
+                    <td className="py-2 px-3 text-right">
+                      {Math.round((leg.risk_score || 0.2) * 100)}%
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
     </div>
   );

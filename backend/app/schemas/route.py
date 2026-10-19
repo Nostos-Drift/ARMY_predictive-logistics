@@ -21,8 +21,11 @@ class RoadStatusUpdate(BaseModel):
 class RouteRiskOut(BaseModel):
     edge_id: str
     edge_name: str
+    id: Optional[str] = None
+    name: Optional[str] = None
     status: str
     risk_score: float
     from_node: str
     to_node: str
     risk_level: str  # "LOW", "MEDIUM", "HIGH", "SEVERE"
+    length_km: Optional[float] = None

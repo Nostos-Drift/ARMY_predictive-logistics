@@ -34,6 +34,18 @@ class IoTSimulator:
             {"id": "heli-util-01", "lat": 34.425, "lng": 78.021, "heading": 1},
         ]
 
+        self.auth_token = None
+        self.authenticate_backend()
+
+    def authenticate_backend(self):
+        try:
+            r = requests.post(f"{BACKEND_URL}/auth/login", json={"username": "admin", "password": "admin123"}, timeout=3.0)
+            if r.status_code == 200:
+                self.auth_token = r.json().get("access_token")
+                print("[IoT] Authenticated with backend REST API successfully.")
+        except Exception as e:
+            print(f"[IoT] Backend authentication notice: {e}")
+
     def setup_mqtt(self):
         try:
             self.client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id="army_iot_sim_01")
@@ -62,12 +74,13 @@ class IoTSimulator:
         # Send to backend via REST if it's stock or vehicle update
         if "stock" in topic:
             try:
+                headers = {"Authorization": f"Bearer {self.auth_token}"} if self.auth_token else {}
                 requests.post(f"{BACKEND_URL}/stock/manual", json={
                     "location_id": payload["location_id"],
                     "class_id": payload["class_id"],
                     "quantity": payload["quantity"],
                     "source": "iot"
-                }, timeout=2.0)
+                }, headers=headers, timeout=2.0)
             except Exception:
                 pass
 

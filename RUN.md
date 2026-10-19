@@ -59,9 +59,22 @@ docker compose down -v
 You can run the backend and frontend directly on your host operating system without Docker. The backend will automatically use the high-performance local SQLite database (`logistics.db`).
 
 ### Step 1: Backend Setup
+> **Note**: Requires **Python 3.11** (recommended for binary wheel compatibility with OR-Tools, XGBoost, and Psycopg2).
+
 ```bash
-# Navigate to repository root and install dependencies
+# Navigate to backend directory
 cd backend
+
+# Create virtual environment with Python 3.11 (if not already created)
+# On Windows (PowerShell):
+py -3.11 -m venv .venv
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+.\.venv\Scripts\Activate.ps1
+# On macOS / Linux:
+# python3.11 -m venv .venv
+# source .venv/bin/activate
+
+# Install dependencies
 pip install -r requirements.txt
 
 # Run the idempotent network seeder (2 depots, 3 transit nodes, 8 forward posts, 2 years history)

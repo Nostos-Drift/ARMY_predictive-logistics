@@ -4,9 +4,6 @@ import {
   WifiOff,
   RefreshCw,
   CheckCircle2,
-  AlertTriangle,
-  Clock,
-  ShieldCheck,
   Send,
   PlusCircle,
   Truck,
@@ -15,7 +12,7 @@ import {
   Droplets,
   BatteryCharging,
   HeartPulse,
-  Crosshair
+  Crosshair,
 } from 'lucide-react';
 import { api, getOfflineQueueCount, flushOfflineQueue } from '../api/client';
 
@@ -24,7 +21,6 @@ export const FieldCommanderPWA: React.FC = () => {
   const [offlineCount, setOfflineCount] = useState<number>(getOfflineQueueCount());
   const [lastSyncTime, setLastSyncTime] = useState<string>(new Date().toLocaleTimeString());
   const [postData, setPostData] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
 
   // Quick stock entry state
   const [selectedClass, setSelectedClass] = useState<string>('fuel_pol');
@@ -40,8 +36,6 @@ export const FieldCommanderPWA: React.FC = () => {
       setLastSyncTime(new Date().toLocaleTimeString());
     } catch (err) {
       console.warn('Network request failed, relying on offline cache', err);
-    } finally {
-      setLoading(false);
     }
   };
 
@@ -82,14 +76,13 @@ export const FieldCommanderPWA: React.FC = () => {
 
     try {
       await api.postManualStock(targetLocationId, selectedClass, qty);
-      setStatusMsg(`Stock recorded (${qty}). Sent to command.`);
+      setStatusMsg(`Stock recorded (${qty.toLocaleString()}). Transmitted to Command COP.`);
       setCountInput('');
       setOfflineCount(getOfflineQueueCount());
       await loadPostData();
       setTimeout(() => setStatusMsg(null), 3500);
     } catch (err) {
-      // If offline
-      setStatusMsg(`Saved to offline buffer (${qty}). Will auto-sync when online.`);
+      setStatusMsg(`Saved to offline ruggedized buffer (${qty.toLocaleString()}). Will auto-sync when online.`);
       setOfflineCount(getOfflineQueueCount());
       setCountInput('');
       setTimeout(() => setStatusMsg(null), 4000);
@@ -100,7 +93,7 @@ export const FieldCommanderPWA: React.FC = () => {
     try {
       await api.ackAlert(alertId);
       await loadPostData();
-      setStatusMsg('Alert acknowledged.');
+      setStatusMsg('Alert acknowledged by Sector Commander.');
       setTimeout(() => setStatusMsg(null), 3000);
     } catch (err: any) {
       setStatusMsg(`Ack buffered offline.`);
@@ -117,28 +110,28 @@ export const FieldCommanderPWA: React.FC = () => {
   };
 
   return (
-    <div className="max-w-xl mx-auto space-y-5">
+    <div className="max-w-xl mx-auto space-y-4 p-4 text-[#212523]">
       {/* Tactical PWA Status Bar */}
-      <div className={`p-4 rounded-xl border flex items-center justify-between shadow-lg ${
+      <div className={`p-4 rounded border flex items-center justify-between shadow-xs ${
         isOnline
-          ? 'bg-emerald-950/40 border-emerald-700/50 text-emerald-200'
-          : 'bg-red-950/50 border-red-700/60 text-red-200 animate-pulse'
+          ? 'bg-white border-[#5a6851] text-[#212523]'
+          : 'bg-white border-[#ba834a] text-[#212523]'
       }`}>
         <div className="flex items-center space-x-3">
           {isOnline ? (
-            <div className="p-2 bg-emerald-500/20 text-emerald-400 rounded-lg">
+            <div className="p-2 bg-[#5a6851]/15 text-[#5a6851] rounded">
               <Wifi className="w-5 h-5" />
             </div>
           ) : (
-            <div className="p-2 bg-red-500/20 text-red-400 rounded-lg">
+            <div className="p-2 bg-[#ba834a]/15 text-[#ba834a] rounded animate-pulse">
               <WifiOff className="w-5 h-5" />
             </div>
           )}
           <div>
-            <div className="font-mono font-bold text-sm tracking-wide">
-              {isOnline ? 'LIVE SATELLITE COMMS (ONLINE)' : 'TACTICAL BLACKOUT (OFFLINE MODE)'}
+            <div className="font-mono font-bold text-xs tracking-wider uppercase">
+              {isOnline ? 'SATCOM LINK ACTIVE (ONLINE)' : 'TACTICAL BLACKOUT (RUGGEDIZED OFFLINE)'}
             </div>
-            <div className="text-xs text-slate-400 font-mono">
+            <div className="text-[11px] text-[#212523]/60 font-mono">
               Last synced: {lastSyncTime} {offlineCount > 0 && `• ${offlineCount} actions queued`}
             </div>
           </div>
@@ -147,80 +140,81 @@ export const FieldCommanderPWA: React.FC = () => {
         <button
           onClick={handleManualSync}
           disabled={!isOnline}
-          className="px-3 py-1.5 bg-slate-900/80 hover:bg-slate-800 disabled:opacity-40 border border-slate-700 rounded-lg text-xs font-semibold flex items-center space-x-1.5 transition"
+          className="px-3 py-1.5 bg-[#f5f4ef] hover:bg-[#d5d0c3]/50 disabled:opacity-40 border border-[#d5d0c3] rounded text-xs font-mono font-semibold flex items-center space-x-1.5 transition text-[#212523]"
         >
-          <RefreshCw className="w-3.5 h-3.5 text-sky-400" />
-          <span>Sync Now</span>
+          <RefreshCw className="w-3.5 h-3.5 text-[#5a6851]" />
+          <span>Sync</span>
         </button>
       </div>
 
       {statusMsg && (
-        <div className="p-3 bg-sky-950/60 border border-sky-600/60 text-sky-200 text-xs rounded-lg flex items-center gap-2 font-mono">
-          <CheckCircle2 className="w-4 h-4 text-sky-400 flex-shrink-0" />
+        <div className="p-3 bg-white border border-[#5a6851] text-[#212523] text-xs rounded flex items-center gap-2 font-mono shadow-xs">
+          <CheckCircle2 className="w-4 h-4 text-[#5a6851] flex-shrink-0" />
           <span>{statusMsg}</span>
         </div>
       )}
 
       {/* Post Alpha Identification & Command Card */}
-      <div className="bg-command-card border border-command-border rounded-xl p-5 shadow-lg space-y-3">
+      <div className="bg-white border border-[#d5d0c3] rounded p-4 space-y-3 shadow-xs">
         <div className="flex items-center justify-between">
           <div>
-            <span className="text-[10px] font-mono uppercase text-slate-400">Tactical Command Sector</span>
-            <h2 className="text-lg font-bold text-slate-100 font-mono">FORWARD POST ALPHA (4,200m)</h2>
+            <span className="text-[10px] font-mono uppercase text-[#212523]/60">Tactical Sector Formation</span>
+            <h2 className="text-base font-bold text-[#212523] font-mono tracking-wider">FORWARD POST ALPHA (4,200m)</h2>
           </div>
-          <span className={`px-2.5 py-1 rounded text-xs font-mono font-bold ${
-            postData?.worst_severity === 'CRITICAL' ? 'bg-red-500/20 text-red-400 border border-red-500/40' :
-            postData?.worst_severity === 'WARNING' ? 'bg-amber-500/20 text-amber-400 border border-amber-500/40' :
-            'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40'
+          <span className={`px-2 py-0.5 rounded text-[11px] font-mono font-bold border ${
+            postData?.worst_severity === 'CRITICAL' ? 'bg-red-50 text-[#c0392b] border-red-200' :
+            postData?.worst_severity === 'WARNING' ? 'bg-[#ba834a]/15 text-[#ba834a] border-[#ba834a]/30' :
+            'bg-[#5a6851]/15 text-[#5a6851] border-[#5a6851]/30'
           }`}>
             {postData?.worst_severity || 'OK'} STATUS
           </span>
         </div>
 
-        <div className="grid grid-cols-2 gap-2 text-xs font-mono pt-1 text-slate-300">
-          <div className="p-2.5 bg-slate-900/60 rounded-lg border border-command-border">
-            <span className="text-slate-500 block text-[10px]">Commanding Officer</span>
+        <div className="grid grid-cols-2 gap-2 text-xs font-mono pt-1 text-[#212523]">
+          <div className="p-2.5 bg-[#f5f4ef] rounded border border-[#d5d0c3]">
+            <span className="text-[#212523]/60 block text-[10px]">Commanding Officer</span>
             Maj. V. Singh (120 Pax)
           </div>
-          <div className="p-2.5 bg-slate-900/60 rounded-lg border border-command-border">
-            <span className="text-slate-500 block text-[10px]">Supply Line</span>
+          <div className="p-2.5 bg-[#f5f4ef] rounded border border-[#d5d0c3]">
+            <span className="text-[#212523]/60 block text-[10px]">Primary Supply Axis</span>
             Kestrel Pass Road
           </div>
         </div>
       </div>
 
       {/* Days of Supply Touch Gauges */}
-      <div className="bg-command-card border border-command-border rounded-xl p-5 shadow-lg space-y-3">
-        <h3 className="font-semibold text-xs font-mono uppercase text-slate-400">
+      <div className="bg-white border border-[#d5d0c3] rounded p-4 space-y-3 shadow-xs">
+        <h3 className="font-semibold text-xs font-mono uppercase text-[#212523]/60 tracking-wider">
           Post Alpha Days of Supply (Touch to select)
         </h3>
 
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
           {(postData?.dos_summary || []).map((d: any) => {
             const Icon = classIcons[d.class_id] || Fuel;
             const isSelected = selectedClass === d.class_id;
             const isCrit = d.severity === 'CRITICAL';
             const isWarn = d.severity === 'WARNING';
+            const statusColor = isCrit ? 'text-[#c0392b]' : isWarn ? 'text-[#ba834a]' : 'text-[#5a6851]';
 
             return (
               <button
                 key={d.class_id}
                 onClick={() => setSelectedClass(d.class_id)}
-                className={`p-3 rounded-xl border text-left transition flex flex-col justify-between min-h-[90px] ${
+                className={`p-3 rounded border text-left transition flex flex-col justify-between min-h-[85px] ${
                   isSelected
-                    ? 'bg-command-hover border-sky-500 ring-2 ring-sky-500/40'
-                    : 'bg-slate-900/60 border-command-border'
+                    ? 'bg-[#f5f4ef] border-[#5a6851] ring-1 ring-[#5a6851]'
+                    : 'bg-[#f5f4ef]/60 border-[#d5d0c3] hover:border-[#5a6851]'
                 }`}
               >
                 <div className="flex items-center justify-between">
-                  <Icon className={`w-4 h-4 ${isSelected ? 'text-sky-400' : 'text-slate-400'}`} />
-                  <span className={`text-[10px] font-mono font-bold ${isCrit ? 'text-red-400' : isWarn ? 'text-amber-400' : 'text-emerald-400'}`}>
+                  <Icon className={`w-4 h-4 ${isSelected ? 'text-[#5a6851]' : 'text-[#212523]/60'}`} />
+                  <span className={`text-[10px] font-mono font-bold ${statusColor}`}>
                     {d.severity}
                   </span>
                 </div>
                 <div>
-                  <div className="text-xs font-medium text-slate-200 truncate">{d.class_name}</div>
-                  <div className="text-sm font-bold font-mono text-slate-100">
+                  <div className="text-xs font-medium text-[#212523] truncate">{d.class_name}</div>
+                  <div className="text-sm font-bold font-mono text-[#212523]">
                     {d.dos_p50} Days
                   </div>
                 </div>
@@ -231,10 +225,10 @@ export const FieldCommanderPWA: React.FC = () => {
       </div>
 
       {/* Quick Big-Button Stock Count Entry */}
-      <div className="bg-command-card border border-command-border rounded-xl p-5 shadow-lg space-y-3">
+      <div className="bg-white border border-[#d5d0c3] rounded p-4 space-y-3 shadow-xs">
         <div className="flex items-center space-x-2">
-          <PlusCircle className="w-4 h-4 text-sky-400" />
-          <h3 className="font-semibold text-xs font-mono uppercase text-slate-200">
+          <PlusCircle className="w-4 h-4 text-[#5a6851]" />
+          <h3 className="font-semibold text-xs font-mono uppercase text-[#212523] tracking-wider">
             Quick Physical Count Input ({selectedClass.replace('_', ' ').toUpperCase()})
           </h3>
         </div>
@@ -247,7 +241,7 @@ export const FieldCommanderPWA: React.FC = () => {
               value={countInput}
               onChange={(e) => setCountInput(e.target.value)}
               placeholder="Enter measured reading..."
-              className="w-full px-4 py-3 bg-slate-900 border border-command-border rounded-xl text-slate-100 font-mono text-base focus:outline-none focus:border-sky-500"
+              className="w-full px-4 py-2.5 bg-[#f5f4ef] border border-[#d5d0c3] rounded text-[#212523] font-mono text-sm focus:outline-none focus:border-[#5a6851]"
             />
           </div>
 
@@ -257,7 +251,7 @@ export const FieldCommanderPWA: React.FC = () => {
                 key={val}
                 type="button"
                 onClick={() => setCountInput(val)}
-                className="py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg text-xs font-mono font-semibold border border-slate-700"
+                className="py-1.5 bg-[#f5f4ef] hover:bg-[#d5d0c3]/50 text-[#212523] rounded text-xs font-mono font-semibold border border-[#d5d0c3]"
               >
                 {val}
               </button>
@@ -266,43 +260,43 @@ export const FieldCommanderPWA: React.FC = () => {
 
           <button
             type="submit"
-            className="w-full py-3.5 bg-sky-600 hover:bg-sky-500 text-white rounded-xl text-sm font-bold font-mono flex items-center justify-center space-x-2 transition shadow-lg"
+            className="w-full py-2.5 bg-[#5a6851] hover:bg-[#5a6851]/90 text-white rounded text-xs font-bold font-mono flex items-center justify-center space-x-2 transition shadow-xs"
           >
-            <Send className="w-4 h-4" />
+            <Send className="w-3.5 h-3.5" />
             <span>SUBMIT INVENTORY REPORT</span>
           </button>
         </form>
       </div>
 
       {/* Incoming Resupply Convoy Banner */}
-      <div className="bg-command-card border border-command-border rounded-xl p-4 shadow-lg flex items-center justify-between">
+      <div className="bg-white border border-[#d5d0c3] rounded p-3.5 flex items-center justify-between shadow-xs">
         <div className="flex items-center space-x-3">
-          <div className="p-2 bg-emerald-500/20 text-emerald-400 rounded-lg">
-            <Truck className="w-5 h-5" />
+          <div className="p-2 bg-[#5a6851]/15 text-[#5a6851] rounded">
+            <Truck className="w-4 h-4" />
           </div>
           <div>
-            <div className="text-xs font-bold text-slate-200">INCOMING TACTICAL CONVOY ETA</div>
-            <div className="text-xs text-slate-400 font-mono">Convoy Column Stallion-01 (Kerosene 1,500 L)</div>
+            <div className="text-xs font-bold text-[#212523] font-mono">INCOMING CONVOY COLUMN</div>
+            <div className="text-[11px] text-[#212523]/60 font-mono">Stallion-01 (Kerosene 1,500 L)</div>
           </div>
         </div>
-        <span className="text-xs font-mono font-bold text-emerald-400">ETA: 4.5 hrs</span>
+        <span className="text-xs font-mono font-bold text-[#5a6851]">ETA: 4.5 hrs</span>
       </div>
 
       {/* Post Alpha Local Alerts */}
       {postData?.alerts?.length > 0 && (
-        <div className="bg-command-card border border-command-border rounded-xl p-4 shadow-lg space-y-2">
-          <h4 className="text-xs font-mono uppercase text-slate-400">Local Sector Alerts</h4>
+        <div className="bg-white border border-[#d5d0c3] rounded p-4 space-y-2 shadow-xs">
+          <h4 className="text-xs font-mono uppercase text-[#212523]/60 tracking-wider">Local Sector Warnings</h4>
           {postData.alerts.slice(0, 3).map((a: any) => (
-            <div key={a.id} className="p-3 bg-red-950/30 border border-red-700/50 rounded-lg text-xs space-y-1.5">
+            <div key={a.id} className="p-3 bg-[#f5f4ef] border border-[#d5d0c3] rounded text-xs space-y-1.5">
               <div className="flex justify-between font-mono text-[10px]">
-                <span className="text-red-400 font-bold">{a.severity}</span>
-                <span className="text-slate-400">{new Date(a.created_at).toLocaleTimeString()}</span>
+                <span className="text-[#c0392b] font-bold">{a.severity}</span>
+                <span className="text-[#212523]/60">{new Date(a.created_at).toLocaleTimeString()}</span>
               </div>
-              <p className="text-slate-200">{a.message}</p>
+              <p className="text-[#212523]">{a.message}</p>
               {!a.is_acknowledged && (
                 <button
                   onClick={() => handleAckAlert(a.id)}
-                  className="px-3 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded text-xs font-semibold"
+                  className="px-3 py-1 bg-white hover:bg-[#f5f4ef] text-[#212523] rounded text-xs font-mono font-semibold border border-[#d5d0c3]"
                 >
                   Acknowledge as Field Commander
                 </button>

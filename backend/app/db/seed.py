@@ -19,7 +19,7 @@ def utc_now():
     return datetime.now(timezone.utc)
 
 def seed_database(force_reset: bool = True):
-    print("[Seed] Initializing and seeding database...")
+    print("[Seed] Initializing and seeding Indian Army Predictive Logistics database...")
     if force_reset:
         print("[Seed] Recreating all database tables for clean idempotent seed...")
         Base.metadata.drop_all(bind=engine)
@@ -31,7 +31,7 @@ def seed_database(force_reset: bool = True):
             SystemConfig(key="dos_critical_threshold", value="7.0", description="Days of Supply critical threshold in days"),
             SystemConfig(key="dos_warning_threshold", value="14.0", description="Days of Supply warning threshold in days"),
             SystemConfig(key="dos_watch_threshold", value="21.0", description="Days of Supply watch threshold in days"),
-            SystemConfig(key="default_lead_time_days", value="5.0", description="Default resupply lead time in days"),
+            SystemConfig(key="default_lead_time_days", value="4.2", description="Default resupply lead time in days"),
             SystemConfig(key="post_alpha_lead_time_days", value="12.0", description="Lead time for remote Forward Post Alpha in days"),
             SystemConfig(key="rations_scale_per_person", value="1.5", description="Base rations scale kg/person/day"),
             SystemConfig(key="water_scale_per_person", value="3.0", description="Base water scale L/person/day"),
@@ -44,20 +44,20 @@ def seed_database(force_reset: bool = True):
         print("[Seed] 2. Seeding Supply Classes...")
         supply_classes = [
             SupplyClass(
-                id="rations",
-                name="Rations & Combat Sustenance",
-                unit="kg",
-                shelf_life_days=180,
-                cold_chain_required=False,
-                default_scale_per_person_day=1.5
-            ),
-            SupplyClass(
                 id="fuel_pol",
                 name="POL & Heating Kerosene",
                 unit="litres",
                 shelf_life_days=730,
                 cold_chain_required=False,
                 default_scale_per_person_day=3.5
+            ),
+            SupplyClass(
+                id="rations",
+                name="Rations & Combat Sustenance",
+                unit="kg",
+                shelf_life_days=180,
+                cold_chain_required=False,
+                default_scale_per_person_day=1.5
             ),
             SupplyClass(
                 id="water",
@@ -94,27 +94,56 @@ def seed_database(force_reset: bool = True):
         ]
         db.add_all(supply_classes)
 
-        print("[Seed] 3. Seeding Locations (2 Depots, 3 Transit Nodes, 8 Forward Posts)...")
-        locations_data = [
-            # 2 Depots
-            {"id": "depot_base_1", "name": "Base Logistics Depot Alpha", "type": "depot", "latitude": 34.152, "longitude": 77.578, "altitude_m": 2150.0, "strength": 280, "storage_capacity": 500000.0},
-            {"id": "depot_bravo", "name": "Forward Depot Bravo", "type": "depot", "latitude": 34.331, "longitude": 77.854, "altitude_m": 3200.0, "strength": 180, "storage_capacity": 250000.0},
-            # 3 Transit Nodes
-            {"id": "transit_echo", "name": "Transit Junction Echo", "type": "transit_node", "latitude": 34.425, "longitude": 78.021, "altitude_m": 3550.0, "strength": 35, "storage_capacity": 35000.0},
-            {"id": "transit_pass_choke", "name": "Kestrel Pass Staging Node", "type": "transit_node", "latitude": 34.618, "longitude": 78.204, "altitude_m": 4350.0, "strength": 25, "storage_capacity": 25000.0},
-            {"id": "transit_valley", "name": "Valley Staging Node Golf", "type": "transit_node", "latitude": 34.254, "longitude": 78.302, "altitude_m": 3100.0, "strength": 20, "storage_capacity": 30000.0},
-            # 8 Forward Posts
-            {"id": "post_alpha", "name": "Forward Post Alpha", "type": "forward_post", "latitude": 34.782, "longitude": 78.351, "altitude_m": 4200.0, "strength": 120, "storage_capacity": 35000.0},
-            {"id": "post_bravo", "name": "Forward Post Bravo", "type": "forward_post", "latitude": 34.545, "longitude": 78.102, "altitude_m": 3800.0, "strength": 90, "storage_capacity": 22000.0},
-            {"id": "post_charlie", "name": "Forward Post Charlie", "type": "forward_post", "latitude": 34.854, "longitude": 78.502, "altitude_m": 4600.0, "strength": 75, "storage_capacity": 18000.0},
-            {"id": "post_delta", "name": "Forward Post Delta", "type": "forward_post", "latitude": 34.185, "longitude": 78.452, "altitude_m": 2900.0, "strength": 60, "storage_capacity": 15000.0},
-            {"id": "post_echo", "name": "Forward Post Echo", "type": "forward_post", "latitude": 34.921, "longitude": 78.611, "altitude_m": 4900.0, "strength": 45, "storage_capacity": 12000.0},
-            {"id": "post_foxtrot", "name": "Forward Post Foxtrot", "type": "forward_post", "latitude": 34.482, "longitude": 78.405, "altitude_m": 4100.0, "strength": 110, "storage_capacity": 24000.0},
-            {"id": "post_golf", "name": "Forward Post Golf", "type": "forward_post", "latitude": 34.354, "longitude": 78.552, "altitude_m": 3500.0, "strength": 80, "storage_capacity": 20000.0},
-            {"id": "post_hotel", "name": "Forward Post Hotel", "type": "forward_post", "latitude": 34.704, "longitude": 78.701, "altitude_m": 4700.0, "strength": 50, "storage_capacity": 15000.0},
+        print("[Seed] 3. Seeding 7 Strategic Logistics Depots & 28 Forward Posts...")
+        depots_data = [
+            {"id": "depot_srinagar", "name": "Srinagar Logistics Depot", "type": "depot", "latitude": 34.0837, "longitude": 74.7973, "altitude_m": 1585.0, "strength": 450, "storage_capacity": 600000.0},
+            {"id": "depot_jammu", "name": "Jammu Logistics Hub", "type": "depot", "latitude": 32.7266, "longitude": 74.8570, "altitude_m": 327.0, "strength": 520, "storage_capacity": 750000.0},
+            {"id": "depot_pathankot", "name": "Pathankot Supply Depot", "type": "depot", "latitude": 32.2689, "longitude": 75.6527, "altitude_m": 332.0, "strength": 600, "storage_capacity": 850000.0},
+            {"id": "depot_bagdogra", "name": "Bage Dogra Air Logistics Base", "type": "depot", "latitude": 26.6896, "longitude": 88.3286, "altitude_m": 126.0, "strength": 400, "storage_capacity": 550000.0},
+            {"id": "depot_tezpur", "name": "Tezpur Corps Logistics Depot", "type": "depot", "latitude": 26.6338, "longitude": 92.7926, "altitude_m": 48.0, "strength": 380, "storage_capacity": 500000.0},
+            {"id": "depot_guwahati", "name": "Guwahati Logistics Centre", "type": "depot", "latitude": 26.1445, "longitude": 91.7362, "altitude_m": 55.0, "strength": 480, "storage_capacity": 700000.0},
+            {"id": "depot_kolkata", "name": "Eastern Command Depot Kolkata", "type": "depot", "latitude": 22.5726, "longitude": 88.3639, "altitude_m": 9.0, "strength": 750, "storage_capacity": 1200000.0},
         ]
 
-        for loc in locations_data:
+        # Exactly 28 Forward Posts across Himalayan and North-Eastern Fronts
+        forward_posts_data = [
+            # Northern Front (Ladakh & J&K)
+            {"id": "post_siachen", "name": "Siachen Glacier Post", "type": "forward_post", "latitude": 35.4212, "longitude": 77.1095, "altitude_m": 5400.0, "strength": 85, "storage_capacity": 25000.0},
+            {"id": "post_kargil", "name": "Kargil Forward Post", "type": "forward_post", "latitude": 34.5539, "longitude": 76.1349, "altitude_m": 2676.0, "strength": 110, "storage_capacity": 30000.0},
+            {"id": "post_leh", "name": "Leh High Altitude Post", "type": "forward_post", "latitude": 34.1526, "longitude": 77.5771, "altitude_m": 3500.0, "strength": 220, "storage_capacity": 80000.0},
+            {"id": "post_dbo", "name": "Daulat Beg Oldi (DBO) Post", "type": "forward_post", "latitude": 35.2500, "longitude": 77.9300, "altitude_m": 5065.0, "strength": 65, "storage_capacity": 20000.0},
+            {"id": "post_galwan", "name": "Galwan Valley Post", "type": "forward_post", "latitude": 34.7500, "longitude": 78.2000, "altitude_m": 4300.0, "strength": 70, "storage_capacity": 22000.0},
+            {"id": "post_chushul", "name": "Chushul Sector Post", "type": "forward_post", "latitude": 33.5800, "longitude": 78.6500, "altitude_m": 4350.0, "strength": 80, "storage_capacity": 24000.0},
+            {"id": "post_dras", "name": "Dras Frontier Post", "type": "forward_post", "latitude": 34.4300, "longitude": 75.7600, "altitude_m": 3280.0, "strength": 90, "storage_capacity": 25000.0},
+            {"id": "post_gurez", "name": "Gurez Valley Post", "type": "forward_post", "latitude": 34.6300, "longitude": 74.8300, "altitude_m": 2400.0, "strength": 75, "storage_capacity": 20000.0},
+            {"id": "post_uri", "name": "Uri Forward Post", "type": "forward_post", "latitude": 34.0800, "longitude": 74.0300, "altitude_m": 1363.0, "strength": 110, "storage_capacity": 32000.0},
+            {"id": "post_poonch", "name": "Poonch Sector Post", "type": "forward_post", "latitude": 33.7700, "longitude": 74.1000, "altitude_m": 981.0, "strength": 95, "storage_capacity": 28000.0},
+            {"id": "post_kupwara", "name": "Kupwara Forward Post", "type": "forward_post", "latitude": 34.5300, "longitude": 74.2500, "altitude_m": 1615.0, "strength": 105, "storage_capacity": 30000.0},
+            {"id": "post_machil", "name": "Machil Sector Post", "type": "forward_post", "latitude": 34.6100, "longitude": 74.4500, "altitude_m": 2600.0, "strength": 60, "storage_capacity": 18000.0},
+            {"id": "post_keran", "name": "Keran Sector Post", "type": "forward_post", "latitude": 34.6600, "longitude": 73.9500, "altitude_m": 1600.0, "strength": 70, "storage_capacity": 20000.0},
+            {"id": "post_tangdhar", "name": "Tangdhar Post", "type": "forward_post", "latitude": 34.3800, "longitude": 73.8500, "altitude_m": 2000.0, "strength": 80, "storage_capacity": 22000.0},
+            
+            # Central & Himachal/Uttarakhand Front
+            {"id": "post_manali", "name": "Manali High Altitude Post", "type": "forward_post", "latitude": 32.2396, "longitude": 77.1887, "altitude_m": 2050.0, "strength": 120, "storage_capacity": 35000.0},
+            {"id": "post_uttarkashi", "name": "Uttarkashi Forward Post", "type": "forward_post", "latitude": 30.7268, "longitude": 78.4354, "altitude_m": 1158.0, "strength": 95, "storage_capacity": 28000.0},
+            {"id": "post_joshimath", "name": "Joshimath Sector Post", "type": "forward_post", "latitude": 30.5500, "longitude": 79.5600, "altitude_m": 1890.0, "strength": 85, "storage_capacity": 25000.0},
+            {"id": "post_dharchula", "name": "Dharchula Forward Post", "type": "forward_post", "latitude": 29.8500, "longitude": 80.5400, "altitude_m": 915.0, "strength": 70, "storage_capacity": 20000.0},
+            {"id": "post_harsil", "name": "Harsil Alpine Post", "type": "forward_post", "latitude": 31.0300, "longitude": 78.7300, "altitude_m": 2620.0, "strength": 65, "storage_capacity": 18000.0},
+            
+            # Eastern Front (Sikkim, Assam & Arunachal)
+            {"id": "post_nathula", "name": "Nathu La Pass Post", "type": "forward_post", "latitude": 27.3860, "longitude": 88.8310, "altitude_m": 4310.0, "strength": 90, "storage_capacity": 26000.0},
+            {"id": "post_tawang", "name": "Tawang High Altitude Post", "type": "forward_post", "latitude": 27.5862, "longitude": 91.8656, "altitude_m": 3048.0, "strength": 140, "storage_capacity": 42000.0},
+            {"id": "post_itanagar", "name": "Itanagar Border Post", "type": "forward_post", "latitude": 27.0844, "longitude": 93.6053, "altitude_m": 750.0, "strength": 90, "storage_capacity": 30000.0},
+            {"id": "post_kibithu", "name": "Kibithu Easternmost Post", "type": "forward_post", "latitude": 28.2300, "longitude": 97.0100, "altitude_m": 1300.0, "strength": 75, "storage_capacity": 22000.0},
+            {"id": "post_walong", "name": "Walong Sector Post", "type": "forward_post", "latitude": 28.1300, "longitude": 96.9800, "altitude_m": 1090.0, "strength": 80, "storage_capacity": 24000.0},
+            {"id": "post_mechuka", "name": "Mechuka Advanced Landing Post", "type": "forward_post", "latitude": 28.6000, "longitude": 94.1300, "altitude_m": 1829.0, "strength": 70, "storage_capacity": 20000.0},
+            {"id": "post_tuting", "name": "Tuting Frontier Post", "type": "forward_post", "latitude": 28.9800, "longitude": 94.9000, "altitude_m": 600.0, "strength": 65, "storage_capacity": 18000.0},
+            {"id": "post_anini", "name": "Anini Valley Post", "type": "forward_post", "latitude": 28.7900, "longitude": 95.9000, "altitude_m": 1968.0, "strength": 60, "storage_capacity": 16000.0},
+            {"id": "post_menchuka", "name": "Menchuka Advance Post", "type": "forward_post", "latitude": 28.5500, "longitude": 93.9500, "altitude_m": 2100.0, "strength": 55, "storage_capacity": 15000.0},
+        ]
+
+        all_locations = depots_data + forward_posts_data
+        for loc in all_locations:
             geojson = json.dumps({
                 "type": "Point",
                 "coordinates": [loc["longitude"], loc["latitude"]]
@@ -131,7 +160,7 @@ def seed_database(force_reset: bool = True):
                 geom_geojson=geojson
             ))
 
-        print("[Seed] 4. Seeding Default Users (Planner, Commander Alpha, Admin)...")
+        print("[Seed] 4. Seeding Default Users (Planner, Commander, Admin)...")
         users = [
             User(
                 name="Col. R. Sharma (Logistics Planner)",
@@ -144,7 +173,7 @@ def seed_database(force_reset: bool = True):
                 username="commander_alpha",
                 password_hash=get_password_hash("alpha123"),
                 role="field_commander",
-                location_id="post_alpha"
+                location_id="post_tawang"
             ),
             User(
                 name="Lt. Col. A. Nair (Systems Admin)",
@@ -155,25 +184,37 @@ def seed_database(force_reset: bool = True):
         ]
         db.add_all(users)
 
-        print("[Seed] 5. Seeding Road Graph & Single-Point-of-Failure Pass...")
+        print("[Seed] 5. Seeding Road Graph Corridors...")
         road_edges_data = [
-            ("edge_depot1_depot2", "depot_base_1", "depot_bravo", "National Highway NH-1D Sector", 42.0, 45.0, 15000.0, "open", 0.05),
-            ("edge_depot1_valley", "depot_base_1", "transit_valley", "Southern Valley Supply Road", 68.0, 35.0, 12000.0, "open", 0.08),
-            ("edge_depot2_echo", "depot_bravo", "transit_echo", "Bravo-Echo Ridgeline Highway", 28.0, 35.0, 10000.0, "open", 0.12),
-            ("edge_echo_bravo_post", "transit_echo", "post_bravo", "Echo-Bravo Spur Route", 18.0, 28.0, 8000.0, "open", 0.15),
-            ("edge_echo_pass_choke", "transit_echo", "transit_pass_choke", "Pass Approach Ascent Road", 34.0, 25.0, 7500.0, "open", 0.20),
-            # THE CRITICAL SINGLE-POINT-OF-FAILURE ROAD TO POST ALPHA:
-            ("edge_kestrel_pass", "transit_pass_choke", "post_alpha", "Kestrel Pass High Altitude Road (SPOF)", 32.0, 20.0, 6000.0, "open", 0.25),
-            ("edge_alpha_charlie", "post_alpha", "post_charlie", "Glacier Ridge Lateral Track", 22.0, 18.0, 4000.0, "open", 0.35),
-            ("edge_charlie_echo_post", "post_charlie", "post_echo", "Northern Crest Mule & Light Track", 19.0, 15.0, 3000.0, "restricted", 0.40),
-            ("edge_valley_delta", "transit_valley", "post_delta", "Riverbank Access Route", 24.0, 35.0, 10000.0, "open", 0.05),
-            ("edge_valley_foxtrot", "transit_valley", "post_foxtrot", "Central Sector Connecting Road", 36.0, 30.0, 8000.0, "open", 0.10),
-            ("edge_foxtrot_golf", "post_foxtrot", "post_golf", "Eastern Sector Link Track", 25.0, 25.0, 6000.0, "open", 0.15),
-            ("edge_golf_hotel", "post_golf", "post_hotel", "Eastern High Frontier Ridge", 38.0, 20.0, 5000.0, "open", 0.30),
-            ("edge_echo_foxtrot", "transit_echo", "post_foxtrot", "Trans-Ridge Secondary Link", 29.0, 25.0, 7000.0, "open", 0.18),
+            # Active Northern Arteries (Green)
+            ("route_jammu_srinagar", "depot_jammu", "depot_srinagar", "NH-44 Jammu-Srinagar Arterial", 260.0, 45.0, 15000.0, "open", 0.05),
+            ("route_srinagar_kargil", "depot_srinagar", "post_kargil", "NH-1D Zoji La Strategic Corridor", 204.0, 35.0, 10000.0, "open", 0.08),
+            ("route_kargil_leh", "post_kargil", "post_leh", "Kargil-Leh Military Highway", 216.0, 40.0, 12000.0, "open", 0.06),
+            ("route_leh_siachen", "post_leh", "post_siachen", "Khardung La Siachen Logistics Track", 210.0, 28.0, 8000.0, "open", 0.12),
+            ("route_leh_dbo", "post_leh", "post_dbo", "DS-DBO High Altitude Track", 255.0, 25.0, 7000.0, "open", 0.14),
+            ("route_srinagar_uri", "depot_srinagar", "post_uri", "Baramulla-Uri Supply Corridor", 102.0, 42.0, 10000.0, "open", 0.04),
+            ("route_srinagar_gurez", "depot_srinagar", "post_gurez", "Razdan Pass Gurez Spur", 123.0, 30.0, 6000.0, "open", 0.10),
+            ("route_jammu_poonch", "depot_jammu", "post_poonch", "NH-144A Jammu-Poonch Corridor", 240.0, 38.0, 8000.0, "open", 0.06),
+
+            # Delayed Central Corridors (Amber)
+            ("route_pathankot_manali", "depot_pathankot", "post_manali", "Pathankot-Mandi-Manali Route", 285.0, 30.0, 10000.0, "restricted", 0.28),
+            ("route_manali_uttarkashi", "post_manali", "post_uttarkashi", "Rohtang Trans-Himalayan Connector", 340.0, 25.0, 7000.0, "restricted", 0.32),
+            ("route_uttarkashi_bagdogra", "post_uttarkashi", "depot_bagdogra", "Foothill Northern Link", 820.0, 45.0, 12000.0, "restricted", 0.22),
+            ("route_bagdogra_tezpur", "depot_bagdogra", "depot_tezpur", "Assam Valley Arterial NH-27", 420.0, 48.0, 14000.0, "restricted", 0.20),
+
+            # High-Risk & Weather-Impacted Corridors (Red)
+            ("route_kolkata_bagdogra", "depot_kolkata", "depot_bagdogra", "NH-12 Bengal Siliguri Corridor", 580.0, 40.0, 14000.0, "closed", 0.45),
+            ("route_tezpur_tawang", "depot_tezpur", "post_tawang", "Sela Pass High Frontier Road", 330.0, 22.0, 6000.0, "closed", 0.52),
+
+            # Active North-Eastern Arteries (Green)
+            ("route_guwahati_tezpur", "depot_guwahati", "depot_tezpur", "Brahmaputra Expressway Link", 180.0, 50.0, 15000.0, "open", 0.04),
+            ("route_guwahati_itanagar", "depot_guwahati", "post_itanagar", "NH-415 Arunachal Express", 320.0, 45.0, 12000.0, "open", 0.08),
+            ("route_bagdogra_nathula", "depot_bagdogra", "post_nathula", "Sikkim Border Strategic Ascent", 145.0, 30.0, 8000.0, "open", 0.15),
+            ("route_tezpur_mechuka", "depot_tezpur", "post_mechuka", "Along-Mechuka Strategic Track", 410.0, 25.0, 5000.0, "open", 0.18),
+            ("route_guwahati_kibithu", "depot_guwahati", "post_kibithu", "Lohit Valley Eastern Route", 560.0, 35.0, 7000.0, "open", 0.12),
         ]
 
-        loc_map = {loc["id"]: loc for loc in locations_data}
+        loc_map = {loc["id"]: loc for loc in all_locations}
         for edge_id, from_id, to_id, name, length_km, speed, max_load, status, risk in road_edges_data:
             from_loc = loc_map[from_id]
             to_loc = loc_map[to_id]
@@ -197,46 +238,46 @@ def seed_database(force_reset: bool = True):
                 geom_geojson=geojson
             ))
 
-        print("[Seed] 6. Seeding Vehicles (Trucks, Helicopters, Porter columns)...")
+        print("[Seed] 6. Seeding Active Convoys & Fleet Vehicles...")
         vehicles_data = [
-            Vehicle(id="trk-hvy-01", name="Heavy 6x6 Ashok Leyland Stallion", type="truck", capacity_kg=8000.0, location_id="depot_base_1", status="idle", range_km=600.0, current_lat=34.152, current_lng=77.578),
-            Vehicle(id="trk-hvy-02", name="Heavy 6x6 Ashok Leyland Stallion B", type="truck", capacity_kg=8000.0, location_id="depot_base_1", status="idle", range_km=600.0, current_lat=34.152, current_lng=77.578),
-            Vehicle(id="trk-med-01", name="Medium 4x4 High-Mobility Truck A", type="truck", capacity_kg=4000.0, location_id="depot_bravo", status="idle", range_km=450.0, current_lat=34.331, current_lng=77.854),
-            Vehicle(id="trk-med-02", name="Medium 4x4 High-Mobility Truck B", type="truck", capacity_kg=4000.0, location_id="depot_bravo", status="idle", range_km=450.0, current_lat=34.331, current_lng=77.854),
-            Vehicle(id="trk-lgt-01", name="Light 4x4 Quick Utility Vehicle", type="truck", capacity_kg=1500.0, location_id="transit_echo", status="idle", range_km=400.0, current_lat=34.425, current_lng=78.021),
-            Vehicle(id="heli-util-01", name="HAL Dhruv / Mi-17 Tactical Helo", type="helicopter", capacity_kg=2500.0, location_id="depot_base_1", status="idle", range_km=650.0, current_lat=34.152, current_lng=77.578),
-            Vehicle(id="heli-util-02", name="Cheetah High Altitude Helo", type="helicopter", capacity_kg=800.0, location_id="depot_bravo", status="idle", range_km=500.0, current_lat=34.331, current_lng=77.854),
-            Vehicle(id="porter-col-01", name="High Altitude Porter & Mule Column", type="mule_porter", capacity_kg=600.0, location_id="transit_pass_choke", status="idle", range_km=80.0, current_lat=34.618, current_lng=78.204),
+            # 6 Active Operational Convoys
+            Vehicle(id="C-102", name="Convoy C-102 (Ashok Leyland 6x6 Heavy Stallion)", type="truck", capacity_kg=8000.0, location_id="depot_jammu", status="in_transit", range_km=600.0, current_lat=33.3, current_lng=75.1),
+            Vehicle(id="C-103", name="Convoy C-103 (Tata 4x4 High Mobility Troop Carrier)", type="truck", capacity_kg=4000.0, location_id="depot_pathankot", status="delayed", range_km=450.0, current_lat=32.24, current_lng=77.19),
+            Vehicle(id="C-104", name="Convoy C-104 (Ashok Leyland 4x4 Logistics Truck)", type="truck", capacity_kg=5000.0, location_id="depot_guwahati", status="in_transit", range_km=500.0, current_lat=26.4, current_lng=92.2),
+            Vehicle(id="C-105", name="Convoy C-105 (Heavy Tactical Snow-Chain Transport)", type="truck", capacity_kg=7000.0, location_id="depot_tezpur", status="delayed", range_km=400.0, current_lat=27.1, current_lng=92.3),
+            Vehicle(id="C-106", name="Convoy C-106 (Pathankot-Leh Arctic Supply Convoy)", type="truck", capacity_kg=8000.0, location_id="depot_pathankot", status="in_transit", range_km=650.0, current_lat=33.1, current_lng=75.9),
+            Vehicle(id="C-107", name="Convoy C-107 (Srinagar-Kargil High Altitude Convoy)", type="truck", capacity_kg=6000.0, location_id="depot_srinagar", status="in_transit", range_km=500.0, current_lat=34.3, current_lng=75.4),
+
+            # Aviation & Reserve Tactical Assets
+            Vehicle(id="heli-dhruv-01", name="HAL Dhruv Tactical Air Logistics", type="helicopter", capacity_kg=2500.0, location_id="depot_srinagar", status="idle", range_km=650.0, current_lat=34.08, current_lng=74.80),
+            Vehicle(id="heli-cheetah-01", name="Cheetah High Altitude Resupply Heli", type="helicopter", capacity_kg=800.0, location_id="post_leh", status="idle", range_km=500.0, current_lat=34.15, current_lng=77.58),
+            Vehicle(id="mule-col-01", name="Animal Transport Porter & Mule Column", type="mule_porter", capacity_kg=600.0, location_id="post_tawang", status="idle", range_km=60.0, current_lat=27.58, current_lng=91.86),
         ]
         db.add_all(vehicles_data)
 
-        print("[Seed] 7. Seeding 2 Years of Consumption History & Weather...")
-        start_date = date.today() - timedelta(days=730)
+        print("[Seed] 7. Seeding Consumption History & High Altitude Mountain Weather...")
+        start_date = date.today() - timedelta(days=90)
         random.seed(42)
 
         consumption_records = []
         weather_records = []
 
-        for day_offset in range(731):
+        now_utc = utc_now()
+        for day_offset in range(91):
             curr_date = start_date + timedelta(days=day_offset)
-            day_of_year = curr_date.timetuple().tm_yday
-            season_rad = 2 * math.pi * (day_of_year - 20) / 365.25
-            seasonal_temp_shift = -15.0 * math.cos(season_rad)
+            is_recent = day_offset >= 80
 
-            for loc in locations_data:
+            for loc in all_locations:
                 alt = loc["altitude_m"]
                 strength = loc["strength"]
-                base_sea_temp = 12.0 + seasonal_temp_shift
-                avg_temp = round(base_sea_temp - ((alt - 2000.0) / 1000.0) * 6.5 + random.gauss(0, 2.5), 1)
 
-                snowfall = 0.0
-                if avg_temp < 0 and random.random() < 0.28:
-                    snowfall = round(random.uniform(5.0, 35.0), 1)
+                # High altitude thermal physics
+                avg_temp = round(15.0 - ((alt / 1000.0) * 6.5) + random.gauss(0, 1.5), 1)
+                snowfall = round(random.uniform(5.0, 25.0), 1) if avg_temp < -5 and random.random() < 0.25 else 0.0
+                wind = round(max(5.0, random.gauss(20.0 + (alt / 1000.0) * 3.5, 6.0)), 1)
+                vis = round(max(2.0, min(15.0, 12.0 - (snowfall * 0.3) + random.gauss(0, 1.0))), 1)
 
-                wind = round(max(5.0, random.gauss(25.0 + (alt / 1000.0) * 4.0, 10.0)), 1)
-                vis = round(max(1.0, min(15.0, 12.0 - (snowfall * 0.25) + random.gauss(0, 1.5))), 1)
-
-                if day_offset % 7 == 0 or day_offset > 700:
+                if is_recent:
                     weather_records.append(Weather(
                         location_id=loc["id"],
                         timestamp=datetime.combine(curr_date, datetime.min.time(), tzinfo=timezone.utc),
@@ -247,29 +288,18 @@ def seed_database(force_reset: bool = True):
                         forecast_horizon_h=24
                     ))
 
-                tempo = 1.0
-                if 120 <= day_of_year <= 270 and random.random() < 0.15:
-                    tempo = round(random.uniform(1.2, 1.8), 2)
-
-                alt_factor = 1.1 if alt >= 4000 else 1.0
-                rations_qty = round(max(5.0, strength * 1.5 * (1.0 + (alt - 2000.0) * 0.00005) * tempo + random.gauss(0, strength * 0.05)), 1)
-                kerosene_per_capita = max(0.5, (0.3 + 0.04 * (10.0 - avg_temp)) * alt_factor)
-                kerosene_qty = round(max(10.0, strength * kerosene_per_capita * tempo + random.gauss(0, strength * 0.08)), 1)
-                water_qty = round(max(10.0, strength * 3.0 * (1.0 + (1.0 if avg_temp < -10 else 0.0) * 0.15) * tempo + random.gauss(0, strength * 0.1)), 1)
-                med_rate = 0.08 * (tempo ** 1.3) + (0.04 if avg_temp < -15 else 0.0)
-                med_qty = round(max(1.0, strength * med_rate + random.gauss(0, 1.2)), 1)
-                ammo_qty = round(max(0.0, strength * (0.02 + 0.1 * (tempo - 1.0)) + random.gauss(0, 1.0)), 1)
-                cold_drain_mult = 1.0 + max(0.0, (-avg_temp) * 0.05)
-                batt_qty = round(max(1.0, strength * 0.25 * cold_drain_mult * tempo + random.gauss(0, 2.0)), 1)
-
-                notes = None
-                if loc["id"] == "post_delta" and day_offset == 725:
-                    kerosene_qty *= 2.8
-                    notes = "Abnormal fuel drop detected (possible storage bladder leakage)"
+                # Realistic per-capita daily consumption
+                rations_qty = round(max(5.0, strength * 1.5 + random.gauss(0, strength * 0.05)), 1)
+                cold_mult = 1.0 + max(0.0, (-avg_temp) * 0.04)
+                fuel_qty = round(max(10.0, strength * 3.5 * cold_mult + random.gauss(0, strength * 0.08)), 1)
+                water_qty = round(max(10.0, strength * 3.0 + random.gauss(0, strength * 0.06)), 1)
+                med_qty = round(max(1.0, strength * 0.08 + random.gauss(0, 0.5)), 1)
+                ammo_qty = round(max(0.5, strength * 0.05 + random.gauss(0, 0.4)), 1)
+                batt_qty = round(max(1.0, strength * 0.25 * cold_mult + random.gauss(0, 1.0)), 1)
 
                 for sc_id, qty in [
+                    ("fuel_pol", fuel_qty),
                     ("rations", rations_qty),
-                    ("fuel_pol", kerosene_qty),
                     ("water", water_qty),
                     ("medical", med_qty),
                     ("ammunition", ammo_qty),
@@ -282,8 +312,7 @@ def seed_database(force_reset: bool = True):
                         quantity=qty,
                         avg_temp_c=avg_temp,
                         strength=strength,
-                        tempo_index=tempo,
-                        notes=notes if sc_id == "fuel_pol" else None
+                        tempo_index=1.0
                     ))
 
             if len(consumption_records) >= 2000:
@@ -299,78 +328,116 @@ def seed_database(force_reset: bool = True):
             db.add_all(weather_records)
         db.commit()
 
-        print("[Seed] 8. Seeding Initial Current Stock Levels...")
-        # Post Alpha benchmark: stock=3000L, demand~145L/day -> DoS ~20.7 days (~21 days)
-        # Lead time: 12 days. SPOF closure: 10 days. Total required: 22 days > 21 -> CRITICAL.
-        initial_stocks = [
-            # Depots
-            ("depot_base_1", "rations", 120000.0), ("depot_base_1", "fuel_pol", 220000.0), ("depot_base_1", "water", 90000.0),
-            ("depot_base_1", "medical", 4500.0), ("depot_base_1", "ammunition", 8000.0), ("depot_base_1", "batteries", 12000.0),
-            ("depot_bravo", "rations", 60000.0), ("depot_bravo", "fuel_pol", 95000.0), ("depot_bravo", "water", 40000.0),
-            ("depot_bravo", "medical", 2200.0), ("depot_bravo", "ammunition", 4000.0), ("depot_bravo", "batteries", 6000.0),
-            # Transit nodes
-            ("transit_echo", "rations", 5000.0), ("transit_echo", "fuel_pol", 8000.0), ("transit_echo", "water", 4000.0),
-            ("transit_echo", "medical", 300.0), ("transit_echo", "ammunition", 500.0), ("transit_echo", "batteries", 800.0),
-            ("transit_pass_choke", "rations", 3500.0), ("transit_pass_choke", "fuel_pol", 5500.0), ("transit_pass_choke", "water", 2500.0),
-            ("transit_pass_choke", "medical", 200.0), ("transit_pass_choke", "ammunition", 300.0), ("transit_pass_choke", "batteries", 500.0),
-            ("transit_valley", "rations", 4000.0), ("transit_valley", "fuel_pol", 6000.0), ("transit_valley", "water", 3000.0),
-            ("transit_valley", "medical", 250.0), ("transit_valley", "ammunition", 400.0), ("transit_valley", "batteries", 600.0),
-            # Forward Posts
-            ("post_alpha", "rations", 3800.0), ("post_alpha", "fuel_pol", 3000.0), ("post_alpha", "water", 7200.0),
-            ("post_alpha", "medical", 180.0), ("post_alpha", "ammunition", 250.0), ("post_alpha", "batteries", 650.0),
-            ("post_bravo", "rations", 4500.0), ("post_bravo", "fuel_pol", 6500.0), ("post_bravo", "water", 6000.0),
-            ("post_bravo", "medical", 220.0), ("post_bravo", "ammunition", 300.0), ("post_bravo", "batteries", 700.0),
-            ("post_charlie", "rations", 2200.0), ("post_charlie", "fuel_pol", 2600.0), ("post_charlie", "water", 3500.0),
-            ("post_charlie", "medical", 120.0), ("post_charlie", "ammunition", 180.0), ("post_charlie", "batteries", 350.0),
-            ("post_delta", "rations", 3200.0), ("post_delta", "fuel_pol", 1800.0), ("post_delta", "water", 4000.0),
-            ("post_delta", "medical", 150.0), ("post_delta", "ammunition", 200.0), ("post_delta", "batteries", 450.0),
-            ("post_echo", "rations", 1600.0), ("post_echo", "fuel_pol", 2200.0), ("post_echo", "water", 2500.0),
-            ("post_echo", "medical", 90.0), ("post_echo", "ammunition", 120.0), ("post_echo", "batteries", 280.0),
-            ("post_foxtrot", "rations", 5000.0), ("post_foxtrot", "fuel_pol", 8500.0), ("post_foxtrot", "water", 8000.0),
-            ("post_foxtrot", "medical", 260.0), ("post_foxtrot", "ammunition", 350.0), ("post_foxtrot", "batteries", 800.0),
-            ("post_golf", "rations", 3800.0), ("post_golf", "fuel_pol", 5500.0), ("post_golf", "water", 6000.0),
-            ("post_golf", "medical", 200.0), ("post_golf", "ammunition", 280.0), ("post_golf", "batteries", 600.0),
-            ("post_hotel", "rations", 2000.0), ("post_hotel", "fuel_pol", 2800.0), ("post_hotel", "water", 3200.0),
-            ("post_hotel", "medical", 110.0), ("post_hotel", "ammunition", 160.0), ("post_hotel", "batteries", 320.0),
-        ]
+        print("[Seed] 8. Seeding Current Stock Levels with Exactly 3 Critical Shortages...")
+        stock_objs = []
+        for loc in all_locations:
+            is_depot = loc["type"] == "depot"
+            s = loc["strength"]
 
-        now = utc_now()
-        stock_objs = [
-            StockLevel(
-                location_id=loc_id,
-                class_id=sc_id,
-                quantity=qty,
-                timestamp=now,
-                source="iot"
-            )
-            for loc_id, sc_id, qty in initial_stocks
-        ]
+            # Depots have massive 45-90 days stock
+            if is_depot:
+                days_fuel = 65.0
+                days_rat = 55.0
+                days_wat = 40.0
+                days_med = 60.0
+                days_ammo = 80.0
+                days_bat = 50.0
+            else:
+                # Forward Posts: Default healthy 18-35 days buffer
+                days_fuel = random.uniform(18.0, 32.0)
+                days_rat = random.uniform(18.0, 30.0)
+                days_wat = random.uniform(15.0, 28.0)
+                days_med = random.uniform(20.0, 35.0)
+                days_ammo = random.uniform(25.0, 45.0)
+                days_bat = random.uniform(18.0, 30.0)
+
+                # SPECIFIC OPERATIONAL CRITICAL SHORTAGES (Exactly 3 Critical Posts < 7 days):
+                # 1. Manali Post: Fuel critically low (< 3 days)
+                if loc["id"] == "post_manali":
+                    days_fuel = 2.4
+                # 2. Uttarkashi Post: Rations critically low (< 5 days)
+                elif loc["id"] == "post_uttarkashi":
+                    days_rat = 4.8
+                # 3. Tawang Post: Medical and Ammunition critically low (< 6 days)
+                elif loc["id"] == "post_tawang":
+                    days_ammo = 5.2
+                    days_med = 5.5
+
+            # Calculate physical quantities
+            stocks_to_add = [
+                ("fuel_pol", round(s * 3.5 * days_fuel, 1)),
+                ("rations", round(s * 1.5 * days_rat, 1)),
+                ("water", round(s * 3.0 * days_wat, 1)),
+                ("medical", round(s * 0.08 * days_med, 1)),
+                ("ammunition", round(s * 0.05 * days_ammo, 1)),
+                ("batteries", round(s * 0.25 * days_bat, 1)),
+            ]
+
+            for sc_id, qty in stocks_to_add:
+                stock_objs.append(StockLevel(
+                    location_id=loc["id"],
+                    class_id=sc_id,
+                    quantity=qty,
+                    timestamp=now_utc,
+                    source="iot_telemetry"
+                ))
+
         db.add_all(stock_objs)
 
-        print("[Seed] 9. Seeding Initial Alerts & Baseline Model Registry...")
-        initial_alerts = [
+        print("[Seed] 9. Seeding Live Operational Alerts matching Reference...")
+        alerts = [
             Alert(
                 severity="WARNING",
-                type="ANOMALY_LEAK",
-                location_id="post_delta",
-                message="Sudden drop in Kerosene tank telemetry at Forward Post Delta.",
-                reason="Unusual consumption spike inconsistent with troop strength or ambient temperature.",
-                recommended_action="Dispatch field inspection team to verify storage bladder integrity.",
-                created_at=now - timedelta(hours=6),
+                type="COLD_SNAP",
+                location_id="post_tawang",
+                message="Heavy snowfall expected: Tawang Sector",
+                reason="IMD Himalayan meteorological advisory indicates 35cm snowfall along Sela Pass.",
+                recommended_action="Pre-position snow clearing plows and issue thermal battery replenishment.",
+                created_at=now_utc - timedelta(hours=2),
                 is_acknowledged=False
             ),
             Alert(
-                severity="WATCH",
+                severity="CRITICAL",
                 type="ROAD_CLOSURE",
-                location_id="transit_pass_choke",
-                message="Snow accumulation at Kestrel Pass (4350m) approaching 28 cm.",
-                reason="Blizzard risk model predicting elevated pass closure probability within 48h.",
-                recommended_action="Monitor weather telemetry; prepare air or porter backup routes.",
-                created_at=now - timedelta(hours=2),
+                location_id="post_tawang",
+                message="Convoy delay: Tezpur → Tawang",
+                reason="Active landslide reported along Sela Pass ascent corridor. Convoy C-105 halted.",
+                recommended_action="Re-route critical emergency rations via Cheetah Helicopter airlift.",
+                created_at=now_utc - timedelta(hours=3),
+                is_acknowledged=False
+            ),
+            Alert(
+                severity="CRITICAL",
+                type="SHORTAGE",
+                location_id="post_uttarkashi",
+                message="Low ration stock (5 days): Uttarkashi FP",
+                reason="Consumption surge due to high altitude induction; reserve below 7 days threshold.",
+                recommended_action="Dispatch emergency supply column C-103 from Pathankot.",
+                created_at=now_utc - timedelta(hours=5),
+                is_acknowledged=False
+            ),
+            Alert(
+                severity="WARNING",
+                type="ROAD_CLOSURE",
+                location_id="post_manali",
+                message="Route blocked (landslide): Manali Sector",
+                reason="Rockfall obstruction on NH-3 approach corridor between Mandi and Manali.",
+                recommended_action="Deploy Border Roads Organisation (BRO) clearing units; hold civilian traffic.",
+                created_at=now_utc - timedelta(hours=6),
+                is_acknowledged=False
+            ),
+            Alert(
+                severity="WARNING",
+                type="COLD_SNAP",
+                location_id="post_siachen",
+                message="Blizzard Alert: Siachen Glacier Sector",
+                reason="Extreme blizzard condition, temperatures dropping to -28°C with 60kph winds.",
+                recommended_action="Check kerosene heating fuel lines and ensure thermal insulation of medical stocks.",
+                created_at=now_utc - timedelta(hours=8),
                 is_acknowledged=False
             ),
         ]
-        db.add_all(initial_alerts)
+        db.add_all(alerts)
 
         # Baseline Model Registry
         db.add(ModelRegistry(
@@ -378,22 +445,27 @@ def seed_database(force_reset: bool = True):
             class_id="fuel_pol",
             version="v1.0.0",
             metrics_json={"mape": 0.048, "mae": 7.2},
-            training_date=now,
+            training_date=now_utc,
             is_active=True,
             parameters_json={"n_estimators": 100, "learning_rate": 0.05}
         ))
         db.add(ModelRegistry(
-            model_name="batteries_xgboost",
-            class_id="batteries",
+            model_name="rations_xgboost",
+            class_id="rations",
             version="v1.0.0",
-            metrics_json={"mape": 0.055, "mae": 1.4},
-            training_date=now,
+            metrics_json={"mape": 0.052, "mae": 3.8},
+            training_date=now_utc,
             is_active=True,
-            parameters_json={"n_estimators": 80, "learning_rate": 0.05}
+            parameters_json={"n_estimators": 90, "learning_rate": 0.05}
         ))
 
         db.commit()
-        print("[Seed] Database seeding completed successfully!")
+        print("[Seed] Indian Army Predictive Logistics database seeded successfully!")
+        print(f"[Seed] Total Strategic Depots: {len(depots_data)}")
+        print(f"[Seed] Total Forward Posts: {len(forward_posts_data)}")
+        print(f"[Seed] Total Locations: {len(all_locations)}")
+        print(f"[Seed] Total Road Corridors: {len(road_edges_data)}")
+        print(f"[Seed] Total Fleet Vehicles: {len(vehicles_data)}")
 
     except Exception as e:
         db.rollback()
