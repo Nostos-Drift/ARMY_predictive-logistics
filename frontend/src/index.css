@@ -2,72 +2,224 @@
 @import 'leaflet/dist/leaflet.css';
 
 @theme {
-  --color-command-bg: #0a0d14;
-  --color-command-card: #111726;
-  --color-command-border: #1f293d;
-  --color-command-hover: #182238;
-  --color-command-accent: #0284c7;
+  --color-ops-base: var(--bg-primary);
+  --color-ops-surface: var(--bg-surface);
+  --color-ops-elevated: var(--bg-surface-elevated);
+  --color-ops-hover: var(--bg-surface-hover);
+  --color-ops-subtle: var(--border-subtle);
+  --color-ops-strong: var(--border-strong);
 
-  --color-tactical-emerald: #10b981;
-  --color-tactical-amber: #f59e0b;
-  --color-tactical-crimson: #ef4444;
-  --color-tactical-cyan: #06b6d4;
-  --color-tactical-slate: #64748b;
+  --color-ops-primary: var(--text-primary);
+  --color-ops-secondary: var(--text-secondary);
+  --color-ops-muted: var(--text-muted);
+
+  --color-ops-green: var(--accent-green);
+  --color-ops-amber: var(--accent-amber);
+  --color-ops-red: var(--accent-red);
+  --color-ops-blue: var(--accent-blue);
+  --color-ops-olive: var(--accent-olive);
+  --color-ops-gold: var(--accent-gold);
 }
 
 :root {
+  /* Proposed Army Tactical Palette: Graphite, Olive, Sand, Amber, Ivory */
+  --palette-graphite: #212523;
+  --palette-olive: #5a6851;
+  --palette-sand: #d5d0c3;
+  --palette-amber: #ba834a;
+  --palette-ivory: #f5f4ef;
+
+  /* Theme tokens */
+  --bg-primary: #f5f4ef;            /* Ivory base */
+  --bg-surface: #ffffff;            /* Pure card surface */
+  --bg-surface-elevated: #faf9f6;   /* Light ivory elevated */
+  --bg-surface-hover: #edebe2;      /* Sand hover tint */
+  --border-subtle: #d5d0c3;         /* Sand border */
+  --border-strong: #bbb4a2;         /* Dark sand border */
+  
+  --text-primary: #212523;          /* Graphite */
+  --text-secondary: #4a5348;        /* Muted olive-graphite */
+  --text-muted: #747d72;            /* Soft graphite */
+  
+  --accent-green: #5a6851;          /* Olive */
+  --accent-amber: #ba834a;          /* Tactical Amber */
+  --accent-red: #c0392b;            /* Military Red */
+  --accent-blue: #3b6b88;           /* Muted Tactical Blue */
+  --accent-olive: #5a6851;          /* Olive */
+  --accent-gold: #ba834a;           /* Amber */
+
+  --olive-primary: #5a6851;
+  --olive-light: #738469;
+  --sand-tone: #d5d0c3;
+  --amber-tone: #ba834a;
+  --graphite-tone: #212523;
+  
+  --hud-overlay: rgba(245, 244, 239, 0.96);
+  --map-tile-filter: none;
+  color-scheme: light;
+}
+
+[data-theme="dark"] {
+  /* High-Contrast Night COP based on Graphite & Olive */
+  --bg-primary: #181b19;            /* Deep Graphite */
+  --bg-surface: #212523;            /* Palette Graphite */
+  --bg-surface-elevated: #282e2b;   /* Elevated Graphite */
+  --bg-surface-hover: #313834;      /* Hover Graphite */
+  --border-subtle: #3a423e;         /* Muted Graphite border */
+  --border-strong: #5a6851;         /* Olive border */
+  
+  --text-primary: #f5f4ef;          /* Ivory text */
+  --text-secondary: #d5d0c3;        /* Sand secondary */
+  --text-muted: #8e998b;            /* Muted olive-grey */
+  
+  --accent-green: #7a8e6f;          /* Light Olive */
+  --accent-amber: #d49b5c;          /* Light Amber */
+  --accent-red: #e05244;            /* Red */
+  --accent-blue: #6ca0c0;
+  --accent-olive: #7a8e6f;
+  --accent-gold: #d49b5c;
+
+  --olive-primary: #7a8e6f;
+  --olive-light: #94a889;
+  --sand-tone: #424945;
+  --amber-tone: #d49b5c;
+  --graphite-tone: #181b19;
+
+  --hud-overlay: rgba(33, 37, 35, 0.95);
+  --map-tile-filter: brightness(0.9) contrast(1.1);
   color-scheme: dark;
 }
 
 body {
   margin: 0;
   padding: 0;
-  background-color: #0a0d14;
-  color: #f1f5f9;
+  background-color: var(--bg-primary);
+  color: var(--text-primary);
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   overflow-x: hidden;
+  transition: background-color 0.15s ease, color 0.15s ease;
 }
 
-/* Custom Tactical Scrollbars */
+/* Technical Data Typography */
+.font-mono-num {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Tactical Command Scrollbars */
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 5px;
+  height: 5px;
 }
 ::-webkit-scrollbar-track {
-  background: #0d131f;
+  background: var(--bg-primary);
 }
 ::-webkit-scrollbar-thumb {
-  background: #1e293b;
-  border-radius: 3px;
+  background: var(--border-strong);
+  border-radius: 4px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #334155;
+  background: var(--text-muted);
 }
 
-/* Map custom styles */
+/* Leaflet Container & Tactical Styling */
 .leaflet-container {
   width: 100%;
   height: 100%;
-  background: #090d16 !important;
+  background: #e5e7eb !important;
   font-family: inherit;
+  outline: none;
 }
 
-/* Radar pulse animation */
-@keyframes radar-pulse {
+.leaflet-tile-pane {
+  filter: var(--map-tile-filter);
+}
+
+.leaflet-popup-content-wrapper {
+  background: var(--bg-surface) !important;
+  color: var(--text-primary) !important;
+  border: 1px solid var(--border-subtle) !important;
+  border-radius: 8px !important;
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1) !important;
+  padding: 0 !important;
+}
+
+.leaflet-popup-content {
+  margin: 0 !important;
+  line-height: inherit !important;
+}
+
+.leaflet-popup-tip {
+  background: var(--bg-surface) !important;
+  border: 1px solid var(--border-subtle) !important;
+}
+
+/* Subtle Marker Pulse */
+@keyframes status-pulse {
   0% {
-    transform: scale(0.95);
-    box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7);
+    box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.6);
   }
   70% {
-    transform: scale(1);
-    box-shadow: 0 0 0 10px rgba(239, 68, 68, 0);
+    box-shadow: 0 0 0 8px rgba(220, 38, 38, 0);
   }
   100% {
-    transform: scale(0.95);
-    box-shadow: 0 0 0 0 rgba(239, 68, 68, 0);
+    box-shadow: 0 0 0 0 rgba(220, 38, 38, 0);
   }
 }
 
-.radar-critical {
-  animation: radar-pulse 2s infinite;
+.critical-ring {
+  animation: status-pulse 2s infinite;
+}
+
+@keyframes green-beacon-pulse {
+  0% { box-shadow: 0 0 0 0 rgba(22, 163, 74, 0.5); }
+  70% { box-shadow: 0 0 0 8px rgba(22, 163, 74, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(22, 163, 74, 0); }
+}
+
+.green-beacon {
+  animation: green-beacon-pulse 2.4s infinite;
+}
+
+/* Semantic Design Tokens Fallback Mappings */
+.bg-ops-base { background-color: var(--bg-primary); }
+.bg-ops-surface { background-color: var(--bg-surface); }
+.bg-ops-elevated { background-color: var(--bg-surface-elevated); }
+.bg-ops-hover:hover { background-color: var(--bg-surface-hover); }
+.border-ops-subtle { border-color: var(--border-subtle); }
+.border-ops-strong { border-color: var(--border-strong); }
+.text-ops-primary { color: var(--text-primary); }
+.text-ops-secondary { color: var(--text-secondary); }
+.text-ops-muted { color: var(--text-muted); }
+
+.text-ops-green { color: var(--accent-green); }
+.bg-ops-green { background-color: var(--accent-green); }
+.text-ops-amber { color: var(--accent-amber); }
+.bg-ops-amber { background-color: var(--accent-amber); }
+.text-ops-red { color: var(--accent-red); }
+.bg-ops-red { background-color: var(--accent-red); }
+.text-ops-blue { color: var(--accent-blue); }
+.bg-ops-blue { background-color: var(--accent-blue); }
+.text-ops-olive { color: var(--accent-olive); }
+.bg-ops-olive { background-color: var(--accent-olive); }
+.border-ops-olive { border-color: var(--accent-olive); }
+.text-ops-gold { color: var(--accent-gold); }
+.bg-ops-gold { background-color: var(--accent-gold); }
+.border-ops-gold { border-color: var(--accent-gold); }
+
+/* Tactical DivIcon Reset & Pin Styles */
+.leaflet-div-icon {
+  background: transparent !important;
+  border: none !important;
+}
+
+.tactical-terrain-label {
+  font-family: 'Inter', sans-serif;
+  font-weight: 700;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: #374151;
+  text-shadow: 0 1px 2px rgba(255, 255, 255, 0.8);
+  pointer-events: none;
+  user-select: none;
 }

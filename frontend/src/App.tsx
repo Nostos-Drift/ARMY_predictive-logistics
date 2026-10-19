@@ -1,53 +1,54 @@
 import React, { useState, useEffect } from 'react';
-import {
-  Shield,
-  LayoutDashboard,
-  Truck,
-  Sliders,
-  Warehouse,
-  Smartphone,
-  Settings,
-  LogOut,
-  Radio,
-  Bell
-} from 'lucide-react';
-import { getStoredAuth, api, UserSession } from './api/client';
+import { Radio } from 'lucide-react';
+import { LogisticsProvider, useLogistics } from './context/LogisticsContext';
+import { TopNav } from './components/TopNav';
+import { LeftNavRail } from './components/LeftNavRail';
+import { GlobalSearchModal } from './components/GlobalSearchModal';
+import { AlertsDrawer } from './components/AlertsDrawer';
+import { QuickDetailDrawer } from './components/QuickDetailDrawer';
 import { Login } from './pages/Login';
 import { Dashboard } from './pages/Dashboard';
-import { LocationDetail } from './pages/LocationDetail';
+import { InventoryWorkspace } from './pages/InventoryWorkspace';
+import { ForecastingWorkspace } from './pages/ForecastingWorkspace';
+import { SupplyNetworkWorkspace } from './pages/SupplyNetworkWorkspace';
 import { MovementPlans } from './pages/MovementPlans';
 import { ScenarioSimulator } from './pages/ScenarioSimulator';
 import { Prepositioning } from './pages/Prepositioning';
 import { FieldCommanderPWA } from './pages/FieldCommanderPWA';
 import { AdminConfig } from './pages/AdminConfig';
+import { LocationDetail } from './pages/LocationDetail';
 
-type Tab = 'dashboard' | 'location_detail' | 'plans' | 'scenarios' | 'prepositioning' | 'field_pwa' | 'admin';
+function AppContent() {
+  const {
+    session,
+    setSession,
+    currentTab,
+    setCurrentTab,
+    selectedLocationId,
+    setSelectedLocationId,
+    actionNotice,
+    setActionNotice,
+  } = useLogistics();
 
-export default function App() {
-  const [session, setSession] = useState<UserSession | null>(getStoredAuth());
-  const [currentTab, setCurrentTab] = useState<Tab>('dashboard');
-  const [selectedLocationId, setSelectedLocationId] = useState<string | null>(null);
-  const [wsNotice, setWsNotice] = useState<string | null>(null);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
-  // Auto-route based on role on initial login
+  // Role-based initial navigation
   useEffect(() => {
     if (session) {
       if (session.role === 'field_commander') {
         setCurrentTab('field_pwa');
       } else if (session.role === 'admin') {
         setCurrentTab('admin');
-      } else {
-        setCurrentTab('dashboard');
       }
     }
-  }, [session?.username]);
+  }, [session?.role, setCurrentTab]);
 
-  // WebSocket live notification feed
+  // Live WebSocket feed listener
   useEffect(() => {
-    const wsUrl = (import.meta.env.VITE_WS_URL || import.meta.env.VITE_API_URL || 'http://localhost:8001')
-      .replace('http://', 'ws://')
-      .replace('https://', 'wss://')
-      .replace('/api/v1', '') + '/api/v1/ws/live';
+    const wsUrl = import.meta.env.VITE_WS_URL || 
+      (import.meta.env.VITE_API_URL 
+        ? import.meta.env.VITE_API_URL.replace('http://', 'ws://').replace('https://', 'wss://').replace(/\/api\/v1\/?$/, '') + '/api/v1/ws/live'
+        : 'ws://localhost:8001/api/v1/ws/live');
 
     let ws: WebSocket | null = null;
     try {
@@ -56,11 +57,9 @@ export default function App() {
         try {
           const msg = JSON.parse(event.data);
           if (msg.type === 'NEW_ALERT') {
-            setWsNotice(`ALERT: ${msg.data.message}`);
-            setTimeout(() => setWsNotice(null), 5000);
+            setActionNotice(`DEFENCE ALERT: ${msg.data.message}`);
           } else if (msg.type === 'STOCK_UPDATE') {
-            setWsNotice(`IoT Update: ${msg.data.location_id} stock refreshed.`);
-            setTimeout(() => setWsNotice(null), 3000);
+            setActionNotice(`IoT Sensor Stream: ${msg.data.location_id} dip reading updated.`);
           }
         } catch (e) {
           // ignore
@@ -73,156 +72,123 @@ export default function App() {
     return () => {
       if (ws) ws.close();
     };
-  }, []);
-
-  const handleLogout = () => {
-    api.logout();
-    setSession(null);
-  };
-
-  const handleSelectLocation = (locId: string) => {
-    setSelectedLocationId(locId);
-    setCurrentTab('location_detail');
-  };
+  }, [setActionNotice]);
 
   if (!session) {
     return <Login onLoginSuccess={setSession} />;
   }
 
+  const handleOpenFullDetail = (locId: string) => {
+    setSelectedLocationId(locId);
+    setCurrentTab('location_detail');
+  };
+
   return (
-    <div className="min-h-screen bg-command-bg text-slate-100 flex flex-col font-sans">
-      {/* Top Tactical Command HUD Navigation */}
-      <header className="sticky top-0 z-50 bg-command-card/95 backdrop-blur-md border-b border-command-border px-4 py-2.5 flex items-center justify-between">
-        <div className="flex items-center space-x-3">
-          <div className="flex items-center space-x-2">
-            <div className="p-1.5 bg-sky-500/20 text-sky-400 rounded-lg border border-sky-500/30">
-              <Shield className="w-5 h-5" />
-            </div>
-            <div>
-              <span className="font-mono font-bold text-sm tracking-wider text-slate-100 flex items-center gap-1.5">
-                <span>PREDICTIVE LOGISTICS COP</span>
-                <span className="inline-block w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-              </span>
-              <span className="text-[10px] text-slate-400 font-mono block">Tactical Forward Formations</span>
-            </div>
-          </div>
+    <div className="h-screen w-screen overflow-hidden bg-[#f5f4ef] text-[#212523] flex flex-col font-sans select-none antialiased">
+      {/* Top Tactical Command Header Bar */}
+      <TopNav onToggleSidebar={() => setSidebarCollapsed((prev) => !prev)} />
 
-          <div className="hidden md:flex items-center space-x-1 pl-4 border-l border-command-border">
-            <button
-              onClick={() => setCurrentTab('dashboard')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium transition flex items-center space-x-1.5 ${
-                currentTab === 'dashboard' ? 'bg-sky-600 text-white font-semibold' : 'text-slate-300 hover:bg-command-hover'
-              }`}
-            >
-              <LayoutDashboard className="w-3.5 h-3.5" />
-              <span>COP Dashboard</span>
-            </button>
+      {/* Global Search Dialog */}
+      <GlobalSearchModal />
 
-            <button
-              onClick={() => setCurrentTab('plans')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium transition flex items-center space-x-1.5 ${
-                currentTab === 'plans' ? 'bg-sky-600 text-white font-semibold' : 'text-slate-300 hover:bg-command-hover'
-              }`}
-            >
-              <Truck className="w-3.5 h-3.5" />
-              <span>Movement Plans</span>
-            </button>
+      {/* Slide-out Operational Warnings Drawer */}
+      <AlertsDrawer />
 
-            <button
-              onClick={() => setCurrentTab('scenarios')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium transition flex items-center space-x-1.5 ${
-                currentTab === 'scenarios' ? 'bg-sky-600 text-white font-semibold' : 'text-slate-300 hover:bg-command-hover'
-              }`}
-            >
-              <Sliders className="w-3.5 h-3.5" />
-              <span>What-If Simulator</span>
-            </button>
+      {/* Slide-out Location Quick Detail Drawer */}
+      <QuickDetailDrawer onOpenFullDetail={handleOpenFullDetail} />
 
-            <button
-              onClick={() => setCurrentTab('prepositioning')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium transition flex items-center space-x-1.5 ${
-                currentTab === 'prepositioning' ? 'bg-sky-600 text-white font-semibold' : 'text-slate-300 hover:bg-command-hover'
-              }`}
-            >
-              <Warehouse className="w-3.5 h-3.5" />
-              <span>Pre-Positioning</span>
-            </button>
-
-            <button
-              onClick={() => setCurrentTab('field_pwa')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium transition flex items-center space-x-1.5 ${
-                currentTab === 'field_pwa' ? 'bg-emerald-600 text-white font-semibold' : 'text-slate-300 hover:bg-command-hover'
-              }`}
-            >
-              <Smartphone className="w-3.5 h-3.5" />
-              <span>Field PWA (Post Alpha)</span>
-            </button>
-
-            <button
-              onClick={() => setCurrentTab('admin')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium transition flex items-center space-x-1.5 ${
-                currentTab === 'admin' ? 'bg-purple-600 text-white font-semibold' : 'text-slate-300 hover:bg-command-hover'
-              }`}
-            >
-              <Settings className="w-3.5 h-3.5" />
-              <span>Admin</span>
-            </button>
-          </div>
-        </div>
-
-        {/* User profile & session badge */}
-        <div className="flex items-center space-x-3">
-          <div className="text-right hidden sm:block">
-            <div className="text-xs font-semibold text-slate-200">{session.name}</div>
-            <div className="text-[10px] text-slate-400 font-mono capitalize">
-              Role: <strong className="text-sky-400">{session.role.replace('_', ' ')}</strong>
-            </div>
-          </div>
-
+      {/* Action Notification Toast Banner */}
+      {actionNotice && (
+        <div className="fixed top-16 right-4 z-[9999] bg-white border border-[#5a6851] text-[#212523] text-xs px-4 py-2.5 rounded-lg shadow-xl flex items-center space-x-2 font-mono max-w-md animate-fade-in">
+          <Radio className="w-4 h-4 text-[#5a6851] animate-pulse flex-shrink-0" />
+          <span className="truncate">{actionNotice}</span>
           <button
-            onClick={handleLogout}
-            title="Log Out"
-            className="p-2 text-slate-400 hover:text-red-400 hover:bg-command-hover rounded-lg transition"
+            onClick={() => setActionNotice(null)}
+            className="ml-auto text-[#6b7268] hover:text-[#212523] text-xs pl-2 font-bold"
           >
-            <LogOut className="w-4 h-4" />
+            ×
           </button>
-        </div>
-      </header>
-
-      {/* Live WebSocket Toast Banner */}
-      {wsNotice && (
-        <div className="bg-sky-900 border-b border-sky-600 text-sky-100 text-xs px-4 py-2 flex items-center space-x-2 font-mono animate-fade-in shadow-md">
-          <Radio className="w-4 h-4 text-sky-300 animate-pulse flex-shrink-0" />
-          <span>{wsNotice}</span>
         </div>
       )}
 
-      {/* Main Content Area */}
-      <main className="flex-1 p-4 sm:p-6 max-w-7xl w-full mx-auto">
-        {currentTab === 'dashboard' && (
-          <Dashboard
-            onSelectLocation={handleSelectLocation}
-            onNavigateToPlans={() => setCurrentTab('plans')}
-          />
-        )}
+      {/* Center Layout: Left Nav Rail + Dynamic Workspace */}
+      <div className="flex-1 flex overflow-hidden w-full">
+        {/* Left Navigation Rail */}
+        <LeftNavRail
+          collapsed={sidebarCollapsed}
+          onToggleCollapse={() => setSidebarCollapsed((prev) => !prev)}
+        />
 
-        {currentTab === 'location_detail' && selectedLocationId && (
-          <LocationDetail
-            locationId={selectedLocationId}
-            onBack={() => setCurrentTab('dashboard')}
-          />
-        )}
+        {/* Dynamic Main Workspace */}
+        <main className="flex-1 min-w-0 bg-[#f5f4ef] overflow-y-auto overflow-x-hidden">
+          {currentTab === 'map' && (
+            <Dashboard onOpenFullDetail={handleOpenFullDetail} />
+          )}
 
-        {currentTab === 'plans' && <MovementPlans />}
+          {currentTab === 'inventory' && (
+            <div className="p-4 sm:p-6 max-w-7xl mx-auto">
+              <InventoryWorkspace />
+            </div>
+          )}
 
-        {currentTab === 'scenarios' && <ScenarioSimulator />}
+          {currentTab === 'forecasting' && (
+            <div className="p-4 sm:p-6 max-w-7xl mx-auto">
+              <ForecastingWorkspace />
+            </div>
+          )}
 
-        {currentTab === 'prepositioning' && <Prepositioning />}
+          {currentTab === 'network' && (
+            <div className="p-4 sm:p-6 max-w-7xl mx-auto">
+              <SupplyNetworkWorkspace />
+            </div>
+          )}
 
-        {currentTab === 'field_pwa' && <FieldCommanderPWA />}
+          {currentTab === 'plans' && (
+            <div className="p-4 sm:p-6 max-w-7xl mx-auto">
+              <MovementPlans />
+            </div>
+          )}
 
-        {currentTab === 'admin' && <AdminConfig />}
-      </main>
+          {currentTab === 'scenarios' && (
+            <div className="p-4 sm:p-6 max-w-7xl mx-auto">
+              <ScenarioSimulator />
+            </div>
+          )}
+
+          {currentTab === 'prepositioning' && (
+            <div className="p-4 sm:p-6 max-w-7xl mx-auto">
+              <Prepositioning />
+            </div>
+          )}
+
+          {currentTab === 'field_pwa' && (
+            <div className="p-4 sm:p-6 max-w-4xl mx-auto">
+              <FieldCommanderPWA />
+            </div>
+          )}
+
+          {currentTab === 'admin' && (
+            <div className="p-4 sm:p-6 max-w-7xl mx-auto">
+              <AdminConfig />
+            </div>
+          )}
+
+          {currentTab === 'location_detail' && (
+            <LocationDetail
+              locationId={selectedLocationId || 'post_alpha'}
+              onBack={() => setCurrentTab('map')}
+            />
+          )}
+        </main>
+      </div>
     </div>
+  );
+}
+
+export default function App() {
+  return (
+    <LogisticsProvider>
+      <AppContent />
+    </LogisticsProvider>
   );
 }

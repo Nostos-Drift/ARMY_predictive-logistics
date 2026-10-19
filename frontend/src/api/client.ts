@@ -21,6 +21,11 @@ export const setStoredAuth = (session: UserSession | null) => {
   }
 };
 
+export const notifyAuthExpired = () => {
+  setStoredAuth(null);
+  window.dispatchEvent(new CustomEvent('auth:expired'));
+};
+
 async function apiRequest<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
   const auth = getStoredAuth();
   const headers: Record<string, string> = {
@@ -30,6 +35,9 @@ async function apiRequest<T>(endpoint: string, options: RequestInit = {}): Promi
 
   if (auth?.token) {
     headers['Authorization'] = `Bearer ${auth.token}`;
+  } else if (!endpoint.includes('/auth/login') && !endpoint.includes('/health')) {
+    notifyAuthExpired();
+    throw new Error('Not authenticated');
   }
 
   try {
@@ -40,7 +48,7 @@ async function apiRequest<T>(endpoint: string, options: RequestInit = {}): Promi
 
     if (!res.ok) {
       if (res.status === 401) {
-        setStoredAuth(null);
+        notifyAuthExpired();
       }
       const err = await res.json().catch(() => ({ detail: res.statusText }));
       throw new Error(err.detail || 'API request failed');
@@ -112,7 +120,7 @@ export const api = {
     return session;
   },
   logout: () => {
-    setStoredAuth(null);
+    notifyAuthExpired();
   },
 
   // Locations & Status
@@ -143,7 +151,16 @@ export const api = {
     }),
 
   // Routes & Vehicles
-  getRoutes: () => apiRequest<any[]>('/routes/risk'),
+  getRoutes: async () => {
+    const data = await apiRequest<any[]>('/routes');
+    return (data || []).map((e) => ({
+      ...e,
+      id: e.id || e.edge_id,
+      name: e.name || e.edge_name || e.id || 'Corridor',
+      length_km: e.length_km ?? e.distance_km ?? 45,
+      transit_time_hrs: e.transit_time_hrs ?? (e.length_km ? Math.max(1, Math.round(e.length_km / (e.base_speed_kph || 25))) : 3),
+    }));
+  },
   getVehicles: () => apiRequest<any[]>('/vehicles'),
 
   // Movement Plans
@@ -179,6 +196,7 @@ export const api = {
     apiRequest<any>(`/prepositioning?horizon_weeks=${horizonWeeks}`),
 
   // Analytics
+  getDashboardSummary: () => apiRequest<any>('/analytics/dashboard'),
   getForecastAccuracy: () => apiRequest<any[]>('/analytics/forecast-accuracy'),
   retrainModels: () =>
     apiRequest<any>('/models/retrain', {

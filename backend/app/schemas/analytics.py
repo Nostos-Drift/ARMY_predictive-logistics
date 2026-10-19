@@ -29,3 +29,43 @@ class AnomalyOut(BaseModel):
     type: str  # "SUDDEN_DROP", "HISTORICAL_OUTLIER"
     z_score: float
     details: str
+
+class InventoryCategoryStatus(BaseModel):
+    name: str
+    percentage: int
+    greenPct: int
+    orangePct: int
+    redPct: int
+
+class ConvoyStatusItem(BaseModel):
+    id: str
+    route: str
+    eta: str
+    status: str
+    variant: str
+
+class RiskPostItem(BaseModel):
+    post: str
+    locId: str
+    risk: str
+    variant: str
+
+class DemandForecastPoint(BaseModel):
+    date: str
+    predicted: float
+    rangeMin: float
+    rangeMax: float
+    currentStock: float
+
+class DashboardSummaryOut(BaseModel):
+    total_forward_posts: int
+    active_convoys_count: int
+    critical_shortages_count: int
+    avg_delivery_time_days: float
+    current_weather_temp_c: float
+    weather_summary_note: str
+    alerts: List[Dict[str, Any]]
+    inventory_status: List[InventoryCategoryStatus]
+    demand_forecast_14d: List[DemandForecastPoint]
+    convoys_today: List[ConvoyStatusItem]
+    top_risk_posts: List[RiskPostItem]

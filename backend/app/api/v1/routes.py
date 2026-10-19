@@ -12,6 +12,16 @@ from app.websocket.manager import ws_manager
 
 router = APIRouter(prefix="/routes", tags=["Routes & Graph"])
 
+@router.get("", response_model=List[RoadEdgeOut])
+def get_routes(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+) -> List[RoadEdge]:
+    """
+    Returns all road corridors with telemetry status, length, and risk scores.
+    """
+    return db.query(RoadEdge).all()
+
 @router.get("/graph")
 def get_routes_graph_geojson(
     db: Session = Depends(get_db),
@@ -85,11 +95,14 @@ def get_routes_risk(
         results.append(RouteRiskOut(
             edge_id=e.id,
             edge_name=e.name,
+            id=e.id,
+            name=e.name,
             status=e.status,
             risk_score=e.risk_score,
             from_node=e.from_node,
             to_node=e.to_node,
-            risk_level=level
+            risk_level=level,
+            length_km=e.length_km
         ))
     return results
 
