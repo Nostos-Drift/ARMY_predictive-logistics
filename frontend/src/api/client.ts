@@ -1,4 +1,32 @@
+import type {
+  BaseInventory, BaseStatus, ProposalAction, Recommendation, SupplyFacility, SupplyProposal, VerifyResult,
+} from '../types/supply';
+
 const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:8001/api/v1';
+
+/** Error carrying the backend's structured error body ({error, code, detail, ...extra}). */
+export class ApiError extends Error {
+  status: number;
+  code: string;
+  body: Record<string, any>;
+  constructor(message: string, status: number, code: string, body: Record<string, any>) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.code = code;
+    this.body = body;
+  }
+}
+
+const errorMessage = (body: any, fallback: string): string => {
+  const detail = body?.detail ?? body?.error;
+  if (typeof detail === 'string') return detail;
+  if (Array.isArray(detail)) {
+    // FastAPI validation errors
+    return detail.map((d: any) => `${(d.loc || []).slice(1).join('.')}: ${d.msg}`).join('; ') || fallback;
+  }
+  return fallback;
+};
 
 export interface UserSession {
   token: string;
@@ -50,14 +78,15 @@ async function apiRequest<T>(endpoint: string, options: RequestInit = {}): Promi
       if (res.status === 401) {
         notifyAuthExpired();
       }
-      const err = await res.json().catch(() => ({ detail: res.statusText }));
-      throw new Error(err.detail || 'API request failed');
+      const body = await res.json().catch(() => ({ detail: res.statusText }));
+      throw new ApiError(errorMessage(body, 'API request failed'), res.status, body?.code || 'HTTP_ERROR', body || {});
     }
 
     return await res.json();
   } catch (error) {
     // If network fetch fails and user is recording offline changes
-    if (!navigator.onLine && options.method && options.method !== 'GET') {
+    const aborted = (error as any)?.name === 'AbortError';
+    if (!aborted && !navigator.onLine && options.method && options.method !== 'GET' && !endpoint.startsWith('/supply')) {
       queueOfflineAction({ endpoint, options });
     }
     throw error;
@@ -219,4 +248,58 @@ export const api = {
   // Config & Logs
   getConfig: () => apiRequest<any[]>('/admin/config'),
   getAuditLogs: () => apiRequest<any[]>('/admin/audit'),
+
+  // Connected inventory network (synthetic canteens, recommendations, proposals)
+  getFacilities: () => apiRequest<SupplyFacility[]>('/supply/facilities'),
+  updateFacilityInventory: (
+    facilityId: string,
+    classId: string,
+    body: { on_hand?: number; reserved?: number; protected_minimum?: number; mark_counted?: boolean },
+  ) =>
+    apiRequest<SupplyFacility>(`/supply/facilities/${encodeURIComponent(facilityId)}/inventory/${encodeURIComponent(classId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(body),
+    }),
+  getBaseStatuses: () => apiRequest<BaseStatus[]>('/supply/bases/status'),
+  getBaseInventory: (locationId: string, signal?: AbortSignal) =>
+    apiRequest<BaseInventory>(`/supply/bases/${encodeURIComponent(locationId)}/inventory`, { signal }),
+  getRecommendation: (
+    body: { base_location_id: string; class_id: string; preferred_facility_id?: string | null },
+    signal?: AbortSignal,
+  ) =>
+    apiRequest<Recommendation>('/supply/recommendations', { method: 'POST', body: JSON.stringify(body), signal }),
+  verifyRecommendation: (rec: Recommendation, signal?: AbortSignal) =>
+    apiRequest<VerifyResult>('/supply/recommendations/verify', {
+      method: 'POST',
+      signal,
+      body: JSON.stringify({
+        base_location_id: rec.base.id,
+        class_id: rec.item.class_id,
+        inventory_fingerprint: rec.inventory_fingerprint,
+        fingerprint_components: rec.fingerprint_components,
+      }),
+    }),
+  createProposal: (rec: Recommendation, idempotencyKey: string) =>
+    apiRequest<SupplyProposal>('/supply/proposals', {
+      method: 'POST',
+      headers: { 'Idempotency-Key': idempotencyKey },
+      body: JSON.stringify({
+        base_location_id: rec.base.id,
+        class_id: rec.item.class_id,
+        inventory_fingerprint: rec.inventory_fingerprint,
+        fingerprint_components: rec.fingerprint_components,
+        preferred_facility_id: rec.preferred_facility_id,
+      }),
+    }),
+  getProposals: (params: { base_location_id?: string; status?: string } = {}) => {
+    const q = new URLSearchParams(Object.entries(params).filter(([, v]) => v) as [string, string][]).toString();
+    return apiRequest<SupplyProposal[]>(`/supply/proposals${q ? `?${q}` : ''}`);
+  },
+  getProposal: (proposalId: string, signal?: AbortSignal) =>
+    apiRequest<SupplyProposal>(`/supply/proposals/${encodeURIComponent(proposalId)}`, { signal }),
+  decideProposal: (proposalId: string, action: ProposalAction, note?: string) =>
+    apiRequest<SupplyProposal>(`/supply/proposals/${encodeURIComponent(proposalId)}/${action}`, {
+      method: 'POST',
+      body: note ? JSON.stringify({ note }) : undefined,
+    }),
 };

@@ -5,6 +5,7 @@ from apscheduler.triggers.interval import IntervalTrigger
 from app.db.session import SessionLocal
 from app.services.dos_engine import dos_engine
 from app.services.anomaly_detector import anomaly_detector
+from app.services import inventory_alerts
 from app.ml.road_risk_model import road_predictor
 from app.realtime.ws_manager import ws_manager
 
@@ -18,6 +19,8 @@ def periodic_recompute_job():
     try:
         dos_engine.calculate_dos_for_all(db=db)
         road_predictor.update_all_road_risks(db)
+        summary = inventory_alerts.scan(db)
+        logger.info(f"[Job] Inventory alerts: {summary}")
     except Exception as e:
         logger.error(f"[Job] Error during periodic recompute: {e}")
     finally:

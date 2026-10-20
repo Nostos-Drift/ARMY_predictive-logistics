@@ -14,6 +14,8 @@ from app.core.errors import (
 from app.db.base import Base
 from app.db.session import engine, SessionLocal, wait_for_db
 from app.db.seed import seed_database
+from app.db.seed_supply import seed_supply_network
+from app.services import inventory_alerts
 from app.models.models import Location
 from app.api.v1 import api_v1_router
 from app.ml.forecast_models import forecaster
@@ -68,6 +70,14 @@ async def lifespan(app: FastAPI):
         forecaster.train_models(db)
         road_predictor.update_all_road_risks(db)
         logger.info("Forecasting and Road Risk models operational.")
+
+        # 4. Seed the synthetic canteen network once (existing databases gain it without a full reseed)
+        summary = seed_supply_network(db)
+        if summary["facilities"]:
+            logger.info(f"Seeded synthetic supply network: {summary['facilities']} facilities, {summary['inventory_rows']} inventory rows.")
+
+        # 5. Raise/close inventory notifications from current status (repeated by the periodic job)
+        logger.info(f"Inventory alerts: {inventory_alerts.scan(db)}")
     except Exception as e:
         logger.error(f"Startup data/model initialization notice: {e}")
     finally:

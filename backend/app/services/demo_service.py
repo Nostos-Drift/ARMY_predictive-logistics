@@ -215,6 +215,10 @@ class DemoService:
 
         db.commit()
 
+        # 6. Restore the synthetic canteen network and clear supply proposals
+        from app.db.seed_supply import seed_supply_network
+        seed_supply_network(db, reset=True)
+
         self.active_events = []
         self.affected_locations = []
         duration = round(time.time() - t0, 3)

@@ -18,6 +18,18 @@ class DoSItemOut(BaseModel):
     severity: str  # "OK", "WATCH", "WARNING", "CRITICAL"
     status_reason: str
     recommended_resupply_qty: float
+    # Fields the DoS engine always computed but the schema used to drop; the Inventory
+    # workspace charts read dos_p50, so they rendered empty without them.
+    altitude_m: Optional[float] = None
+    strength: Optional[int] = None
+    daily_demand_p50: Optional[float] = None
+    daily_demand_p90: Optional[float] = None
+    dos_p50: Optional[float] = None
+    dos_p90: Optional[float] = None
+    target_days: Optional[float] = None
+    target_stock: Optional[float] = None
+    has_stock_reading: Optional[bool] = None
+    forecast_method: Optional[str] = None
 
 class DoSResponse(BaseModel):
     total_locations: int

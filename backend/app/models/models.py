@@ -1,7 +1,8 @@
 import uuid
 from datetime import datetime, timezone
 from sqlalchemy import (
-    Column, String, Integer, Float, Boolean, DateTime, Date, ForeignKey, Text, JSON, Index
+    Column, String, Integer, Float, Boolean, DateTime, Date, ForeignKey, Text, JSON, Index,
+    UniqueConstraint
 )
 from sqlalchemy.orm import relationship
 from app.db.base import Base
@@ -253,3 +254,93 @@ class SyncLog(Base):
     server_timestamp = Column(DateTime, default=utc_now)
     status = Column(String(20), default="applied")  # "applied", "duplicate", "conflict"
     payload_json = Column(JSON, nullable=True)
+
+
+# ---------------------------------------------------------------------------
+# Connected inventory network: synthetic canteens / supply facilities and the
+# transfer proposals generated from them. See app/services/inventory_contract.py
+# for the quantity semantics shared by these tables.
+# ---------------------------------------------------------------------------
+
+class SupplyFacility(Base):
+    __tablename__ = "supply_facilities"
+
+    id = Column(String(50), primary_key=True)  # e.g. "csp_alder"
+    code = Column(String(20), unique=True, nullable=False)  # e.g. "CSP-01"
+    name = Column(String(100), nullable=False)
+    facility_type = Column(String(30), default="canteen")
+    latitude = Column(Float, nullable=True)
+    longitude = Column(Float, nullable=True)
+    status = Column(String(20), default="active")  # "active", "inactive"
+    is_synthetic = Column(Boolean, default=True)
+    data_source = Column(String(50), default="synthetic_seed")
+    notes = Column(String(255), nullable=True)
+
+    inventory = relationship("FacilityInventory", back_populates="facility", cascade="all, delete-orphan")
+
+class FacilityInventory(Base):
+    __tablename__ = "facility_inventory"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    facility_id = Column(String(50), ForeignKey("supply_facilities.id"), nullable=False, index=True)
+    class_id = Column(String(50), ForeignKey("supply_classes.id"), nullable=False, index=True)
+    on_hand = Column(Float, nullable=False, default=0.0)
+    reserved = Column(Float, nullable=False, default=0.0)
+    protected_minimum = Column(Float, nullable=False, default=0.0)
+    unit = Column(String(20), nullable=False)  # unit the facility records in; may differ from the class unit
+    updated_at = Column(DateTime, default=utc_now)
+    version = Column(Integer, nullable=False, default=1)  # bumped on every write; used for stale detection
+
+    facility = relationship("SupplyFacility", back_populates="inventory")
+    supply_class = relationship("SupplyClass")
+
+    __table_args__ = (
+        UniqueConstraint("facility_id", "class_id", name="uq_facility_inventory_facility_class"),
+    )
+
+class SupplyProposal(Base):
+    __tablename__ = "supply_proposals"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    base_location_id = Column(String(50), ForeignKey("locations.id"), nullable=False, index=True)
+    class_id = Column(String(50), ForeignKey("supply_classes.id"), nullable=False, index=True)
+    # "pending_approval", "approved" (stock reserved), "received", "rejected", "cancelled", "stale"
+    status = Column(String(20), nullable=False, default="pending_approval", index=True)
+    strategy = Column(String(50), nullable=False)
+    outcome = Column(String(20), nullable=False)  # "full", "partial"
+    unit = Column(String(20), nullable=False)
+    shortage = Column(Float, nullable=False)
+    total_quantity = Column(Float, nullable=False)
+    remaining_shortage = Column(Float, nullable=False)
+    preferred_facility_id = Column(String(50), ForeignKey("supply_facilities.id"), nullable=True)
+    inventory_fingerprint = Column(String(64), nullable=False)
+    fingerprint_components = Column(JSON, nullable=True)
+    explanation = Column(Text, nullable=True)
+    idempotency_key = Column(String(100), unique=True, nullable=True)
+    created_by = Column(String(50), nullable=False)
+    created_at = Column(DateTime, default=utc_now)
+    decided_by = Column(String(50), nullable=True)
+    decided_at = Column(DateTime, nullable=True)
+    received_at = Column(DateTime, nullable=True)
+    status_reason = Column(Text, nullable=True)
+
+    lines = relationship("SupplyProposalLine", back_populates="proposal", cascade="all, delete-orphan")
+
+class SupplyProposalLine(Base):
+    __tablename__ = "supply_proposal_lines"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    proposal_id = Column(String(36), ForeignKey("supply_proposals.id"), nullable=False, index=True)
+    facility_id = Column(String(50), ForeignKey("supply_facilities.id"), nullable=False)
+    facility_inventory_id = Column(String(36), ForeignKey("facility_inventory.id"), nullable=False)
+    facility_inventory_version = Column(Integer, nullable=False)
+    sequence = Column(Integer, nullable=False, default=0)
+    quantity = Column(Float, nullable=False)  # in the supply class's canonical unit
+    facility_quantity = Column(Float, nullable=False)  # same amount in the facility's recorded unit
+    facility_unit = Column(String(20), nullable=False)
+    distance_km = Column(Float, nullable=False)
+    distance_type = Column(String(20), nullable=False, default="straight_line")
+    rationale = Column(Text, nullable=True)
+
+    proposal = relationship("SupplyProposal", back_populates="lines")
+    facility = relationship("SupplyFacility")

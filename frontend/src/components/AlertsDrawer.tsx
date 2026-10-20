@@ -1,149 +1,122 @@
-import React, { useState } from 'react';
-import { X, Bell, Check, MapPin } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Check, MapPin, X } from 'lucide-react';
 import { useLogistics } from '../context/LogisticsContext';
+import { fmtDateTime } from '../map/presentation';
 
+type Filter = 'ALL' | 'CRITICAL' | 'WARNING' | 'SUPPLY';
+
+const SEVERITY_CLASS: Record<string, string> = {
+  CRITICAL: 'sev sev--critical',
+  WARNING: 'sev sev--warning',
+  WATCH: 'sev sev--watch',
+};
+
+/** Compact notifications panel anchored to the header bell. Backed by persisted /alerts state. */
 export const AlertsDrawer: React.FC = () => {
-  const {
-    alerts,
-    isAlertsOpen,
-    setIsAlertsOpen,
-    ackAlert,
-    flyToLocation,
-  } = useLogistics();
+  const { alerts, isAlertsOpen, setIsAlertsOpen, ackAlert, flyToLocation, closeBasePanel, locations } = useLogistics();
+  const [filter, setFilter] = useState<Filter>('ALL');
+  const [showAcknowledged, setShowAcknowledged] = useState(false);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const names = useMemo(() => new Map(locations.map((l) => [l.id, l.name])), [locations]);
 
-  const [filterSeverity, setFilterSeverity] = useState<'ALL' | 'CRITICAL' | 'WARNING'>('ALL');
+  useEffect(() => {
+    if (!isAlertsOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation(); // close only the notifications, not the base panel
+        setIsAlertsOpen(false);
+      }
+    };
+    const onDown = (e: MouseEvent) => {
+      const t = e.target as HTMLElement;
+      if (!panelRef.current?.contains(t) && !t.closest?.('[data-bell]')) setIsAlertsOpen(false);
+    };
+    document.addEventListener('keydown', onKey);
+    document.addEventListener('mousedown', onDown);
+    panelRef.current?.focus();
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('mousedown', onDown);
+    };
+  }, [isAlertsOpen, setIsAlertsOpen]);
 
   if (!isAlertsOpen) return null;
 
-  const filteredAlerts = alerts.filter((a) => {
-    if (filterSeverity === 'ALL') return true;
-    return a.severity === filterSeverity;
+  const isSupply = (t: string) => t.startsWith('SUPPLY_');
+  const visible = alerts.filter((a) => {
+    if (!showAcknowledged && a.is_acknowledged) return false;
+    if (filter === 'ALL') return true;
+    if (filter === 'SUPPLY') return isSupply(a.type ?? a.alert_type ?? '');
+    return a.severity === filter;
   });
+  const open = alerts.filter((a) => !a.is_acknowledged);
+  const count = (f: Filter) => open.filter((a) => (f === 'SUPPLY' ? isSupply(a.type ?? '') : a.severity === f)).length;
 
   return (
-    <aside className="fixed inset-y-0 right-0 z-[1050] w-[340px] sm:w-[380px] max-w-full bg-white border-l border-[#d5d0c3] shadow-lg flex flex-col font-sans animate-in slide-in-from-right duration-150">
-      {/* Header */}
-      <div className="p-3 border-b border-[#d5d0c3]/60 flex items-center justify-between bg-[#f5f4ef]">
-        <div className="flex items-center space-x-1.5">
-          <Bell className="w-4 h-4 text-[#5a6851]" />
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-[#212523]">
-            Alerts & Warnings ({alerts.length})
-          </h2>
-        </div>
-        <button
-          onClick={() => setIsAlertsOpen(false)}
-          className="p-1 text-[#6b7268] hover:text-[#212523] hover:bg-white rounded transition"
-        >
+    <div className="notif" role="dialog" aria-label="Notifications" ref={panelRef} tabIndex={-1}>
+      <div className="notif__head">
+        <h2>Notifications</h2>
+        <span className="notif__count">{open.length} unacknowledged</span>
+        <button type="button" className="icon-btn" onClick={() => setIsAlertsOpen(false)} aria-label="Close notifications">
           <X className="w-4 h-4" />
         </button>
       </div>
-
-      {/* Filter Tabs */}
-      <div className="p-2 border-b border-[#d5d0c3]/60 bg-[#f5f4ef]/60 flex items-center space-x-1 text-xs">
-        <button
-          onClick={() => setFilterSeverity('ALL')}
-          className={`px-2 py-0.5 rounded transition ${
-            filterSeverity === 'ALL'
-              ? 'bg-[#5a6851] text-white font-semibold border border-[#5a6851]'
-              : 'text-[#4a5348] hover:bg-[#edebe2]/50 border border-transparent'
-          }`}
-        >
-          All ({alerts.length})
-        </button>
-        <button
-          onClick={() => setFilterSeverity('CRITICAL')}
-          className={`px-2 py-0.5 rounded transition ${
-            filterSeverity === 'CRITICAL'
-              ? 'bg-rose-100 text-rose-800 font-semibold border border-rose-300'
-              : 'text-rose-700 hover:bg-rose-50 border border-transparent'
-          }`}
-        >
-          Critical ({alerts.filter((a) => a.severity === 'CRITICAL').length})
-        </button>
-        <button
-          onClick={() => setFilterSeverity('WARNING')}
-          className={`px-2 py-0.5 rounded transition ${
-            filterSeverity === 'WARNING'
-              ? 'bg-[#ba834a]/20 text-[#60330d] font-semibold border border-[#ba834a]/50'
-              : 'text-[#ba834a] hover:bg-[#ba834a]/10 border border-transparent'
-          }`}
-        >
-          Warning ({alerts.filter((a) => a.severity === 'WARNING').length})
-        </button>
+      <div className="notif__filters" role="tablist" aria-label="Filter">
+        {(['ALL', 'CRITICAL', 'WARNING', 'SUPPLY'] as Filter[]).map((f) => (
+          <button
+            key={f}
+            type="button"
+            role="tab"
+            aria-selected={filter === f}
+            className={`chip-btn ${filter === f ? 'chip-btn--active' : ''}`}
+            onClick={() => setFilter(f)}
+          >
+            {f === 'ALL' ? `All (${open.length})` : `${f[0]}${f.slice(1).toLowerCase()} (${count(f)})`}
+          </button>
+        ))}
+        <label className="notif__toggle">
+          <input type="checkbox" checked={showAcknowledged} onChange={(e) => setShowAcknowledged(e.target.checked)} /> Show acknowledged
+        </label>
       </div>
-
-      {/* Alerts list */}
-      <div className="flex-1 overflow-y-auto p-3 space-y-2 bg-[#f5f4ef]/30">
-        {filteredAlerts.length === 0 ? (
-          <div className="text-center py-10 text-[#6b7268] text-xs">
-            No active alerts under selected filter.
-          </div>
-        ) : (
-          filteredAlerts.map((alert) => {
-            const isCrit = alert.severity === 'CRITICAL';
-            return (
-              <div
-                key={alert.id}
-                className={`p-2.5 rounded-lg border text-xs transition ${
-                  isCrit
-                    ? 'bg-rose-50/60 border-rose-200'
-                    : 'bg-white border-[#d5d0c3]'
-                }`}
-              >
-                <div className="flex items-center justify-between mb-1">
-                  <span
-                    className={`font-semibold uppercase text-[10px] px-1.5 py-0.5 rounded ${
-                      isCrit
-                        ? 'bg-rose-100 text-rose-800 border border-rose-200'
-                        : 'bg-[#ba834a]/15 text-[#734316] border border-[#ba834a]/30'
-                    }`}
-                  >
-                    {alert.severity}
-                  </span>
-                  <span className="text-[10px] text-[#6b7268] font-mono">
-                    {new Date(alert.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                  </span>
-                </div>
-
-                <div className="text-[#212523] leading-snug text-xs mb-2">
-                  {alert.message}
-                </div>
-
-                <div className="flex items-center justify-between pt-1.5 border-t border-[#d5d0c3]/50 text-[11px]">
-                  {alert.location_id ? (
-                    <button
-                      onClick={() => {
-                        setIsAlertsOpen(false);
-                        flyToLocation(alert.location_id!);
-                      }}
-                      className="text-[#5a6851] hover:text-[#212523] font-medium flex items-center space-x-1"
-                    >
-                      <MapPin className="w-3 h-3 text-[#5a6851]" />
-                      <span>Locate on Map</span>
-                    </button>
-                  ) : (
-                    <span className="text-[#6b7268] text-[10px]">Sector Wide</span>
-                  )}
-
-                  {alert.is_acknowledged ? (
-                    <span className="text-[#5a6851] flex items-center gap-1 text-[10px] font-medium">
-                      <Check className="w-3 h-3" />
-                      <span>Acknowledged</span>
-                    </span>
-                  ) : (
-                    <button
-                      onClick={() => ackAlert(alert.id)}
-                      className="px-2 py-0.5 bg-[#f5f4ef] hover:bg-[#edebe2] text-[#212523] rounded border border-[#d5d0c3] text-[10px] font-medium transition"
-                    >
-                      Acknowledge
-                    </button>
-                  )}
-                </div>
+      <ul className="notif__list">
+        {visible.length === 0 && <li className="notif__empty">Nothing to show under this filter.</li>}
+        {visible.map((a) => {
+          const type: string = a.type ?? a.alert_type ?? '';
+          return (
+            <li key={a.id} className={`notif__item ${a.is_acknowledged ? 'notif__item--ack' : ''}`}>
+              <div className="notif__meta">
+                <span className={SEVERITY_CLASS[a.severity] ?? 'sev'}>{a.severity}</span>
+                <span className="notif__type">{type.replace(/_/g, ' ').toLowerCase()}</span>
+                <span className="notif__time">{fmtDateTime(a.created_at)}</span>
               </div>
-            );
-          })
-        )}
-      </div>
-    </aside>
+              <p className="notif__msg">{a.message}</p>
+              {a.location_id && <p className="notif__loc">{names.get(a.location_id) ?? a.location_id}</p>}
+              <div className="notif__actions">
+                {a.location_id && names.has(a.location_id) && (
+                  <button
+                    type="button"
+                    className="link-btn"
+                    onClick={() => {
+                      setIsAlertsOpen(false);
+                      closeBasePanel(); // opens the base fresh: no supply connections are drawn
+                      flyToLocation(a.location_id!);
+                    }}
+                  >
+                    <MapPin className="w-3 h-3" aria-hidden="true" /> Show on map
+                  </button>
+                )}
+                {a.is_acknowledged ? (
+                  <span className="notif__acked"><Check className="w-3 h-3" aria-hidden="true" /> {a.acknowledged_by === 'system' ? 'Closed by system' : `Acknowledged${a.acknowledged_by ? ` by ${a.acknowledged_by}` : ''}`}</span>
+                ) : (
+                  <button type="button" className="btn btn--secondary btn--xs" onClick={() => ackAlert(a.id)}>
+                    Acknowledge
+                  </button>
+                )}
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
   );
 };

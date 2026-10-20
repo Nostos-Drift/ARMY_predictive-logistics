@@ -13,7 +13,8 @@ class DoSEngine:
         self,
         db: Session,
         simulated_closures: Optional[Dict[str, float]] = None, # edge_id -> expected_closure_days
-        simulated_edge_risks: Optional[Dict[str, float]] = None # edge_id -> risk_score (0.0 - 1.0)
+        simulated_edge_risks: Optional[Dict[str, float]] = None, # edge_id -> risk_score (0.0 - 1.0)
+        location_ids: Optional[List[str]] = None # restrict to these locations (None = all)
     ) -> List[Dict[str, Any]]:
         simulated_closures = simulated_closures or {}
         simulated_edge_risks = simulated_edge_risks or {}
@@ -30,7 +31,10 @@ class DoSEngine:
         roads = db.query(RoadEdge).all()
         road_map = {r.id: r for r in roads}
 
-        locations = db.query(Location).all()
+        loc_query = db.query(Location)
+        if location_ids is not None:
+            loc_query = loc_query.filter(Location.id.in_(location_ids))
+        locations = loc_query.all()
         supply_classes = db.query(SupplyClass).all()
 
         results = []
@@ -124,6 +128,7 @@ class DoSEngine:
                 target_days = required_reserve_days + 7.0
                 target_stock = target_days * daily_p90
                 resupply_needed = max(0.0, round(target_stock - current_stock, 1))
+                forecast_method = (forecast_points[0].get("explanation") or {}).get("method") if forecast_points else None
 
                 results.append({
                     "location_id": loc.id,
@@ -148,7 +153,15 @@ class DoSEngine:
                     "severity": severity,
                     "recommended_resupply_qty": resupply_needed,
                     "explanation": explanation,
-                    "status_reason": explanation
+                    "status_reason": explanation,
+                    "target_days": round(target_days, 1),
+                    "target_stock": round(target_stock, 1),
+                    "has_stock_reading": stock_entry is not None,
+                    "stock_reading_id": stock_entry.id if stock_entry else None,
+                    "stock_timestamp": stock_entry.timestamp.isoformat() if stock_entry and stock_entry.timestamp else None,
+                    "stock_source": stock_entry.source if stock_entry else None,
+                    "forecast_method": forecast_method,
+                    "forecast_horizon_days": 7
                 })
 
         return results

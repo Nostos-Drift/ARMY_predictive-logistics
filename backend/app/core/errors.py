@@ -5,17 +5,18 @@ import logging
 logger = logging.getLogger("predictive_logistics.errors")
 
 class AppError(Exception):
-    def __init__(self, message: str, code: str = "BAD_REQUEST", status_code: int = 400):
+    def __init__(self, message: str, code: str = "BAD_REQUEST", status_code: int = 400, extra: dict | None = None):
         self.message = message
         self.code = code
         self.status_code = status_code
+        self.extra = extra or {}
         super().__init__(message)
 
 async def app_error_handler(request: Request, exc: AppError) -> JSONResponse:
     logger.warning(f"Application error on {request.url.path}: [{exc.code}] {exc.message}")
     return JSONResponse(
         status_code=exc.status_code,
-        content={"error": exc.message, "code": exc.code, "detail": exc.message}
+        content={**exc.extra, "error": exc.message, "code": exc.code, "detail": exc.message}
     )
 
 async def http_exception_handler(request: Request, exc: HTTPException) -> JSONResponse:

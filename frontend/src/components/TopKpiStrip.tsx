@@ -11,30 +11,28 @@ import { useLogistics } from '../context/LogisticsContext';
 export const TopKpiStrip: React.FC = () => {
   const { dosData, locations, vehicles, setCurrentTab, dashboardData } = useLogistics();
 
-  // Dynamic values backed by live backend data with realistic tactical fallbacks
+  // Values come from the backend (or the other live datasets); missing data shows as "—", never a placeholder number.
   const totalPosts =
     dashboardData?.total_forward_posts ??
-    (locations.filter((l) => l.type === 'forward_post').length || 28);
+    (locations.length ? locations.filter((l) => l.type === 'forward_post').length : '—');
 
   const activeConvoysCount =
     dashboardData?.active_convoys_count ??
-    (vehicles.filter((v) => v.status === 'in_transit' || v.status === 'delayed' || v.status === 'moving').length || 6);
+    (vehicles.length ? vehicles.filter((v) => v.status === 'in_transit' || v.status === 'delayed' || v.status === 'moving').length : '—');
 
-  const criticalCount =
-    dashboardData?.critical_shortages_count ??
-    (dosData?.critical_count ?? 3);
+  const criticalCount = dashboardData?.critical_shortages_count ?? dosData?.critical_count ?? '—';
 
   const avgDeliveryTime =
-    dashboardData?.avg_delivery_time_days
-      ? `${dashboardData.avg_delivery_time_days} days`
-      : '4.2 days';
+    dashboardData?.avg_delivery_time_days != null
+      ? `${(dashboardData.avg_delivery_time_days * 24).toFixed(1)} h`
+      : '—';
 
   const weatherTemp =
-    dashboardData?.current_weather_temp_c !== undefined
+    dashboardData?.current_weather_temp_c != null
       ? `${dashboardData.current_weather_temp_c}°C`
-      : '-12°C';
+      : '—';
 
-  const weatherNote = dashboardData?.weather_summary_note || 'Snow in 3 posts';
+  const weatherNote = dashboardData?.weather_summary_note || 'not available';
 
   return (
     <div className="w-full px-4 pt-4 pb-2">
@@ -103,7 +101,7 @@ export const TopKpiStrip: React.FC = () => {
           </div>
           <div className="min-w-0">
             <div className="text-[11px] text-[#4a5348] font-medium tracking-tight truncate">
-              Avg. Delivery Time
+              Avg. corridor driving time
             </div>
             <div className="text-2xl font-bold text-[#212523] leading-tight">
               {avgDeliveryTime}

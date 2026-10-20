@@ -4,6 +4,7 @@ import {
   TileLayer,
   Polyline,
   Marker,
+  ScaleControl,
   useMap
 } from 'react-leaflet';
 import L from 'leaflet';
@@ -14,6 +15,7 @@ import {
   AlertTriangle
 } from 'lucide-react';
 import { useLogistics } from '../context/LogisticsContext';
+import { BASEMAP_BY_ID } from '../map/basemaps';
 
 // Map Controller for recentering and zooming
 const MapController: React.FC<{
@@ -59,11 +61,6 @@ const MapOverlayControls: React.FC<{
 
       {/* Recenter & Scale Bar (Bottom Right) */}
       <div className="absolute bottom-3 right-3 z-[1000] flex items-center space-x-2 pointer-events-auto">
-        {/* Scale bar indicator */}
-        <div className="bg-[#f5f4ef]/95 backdrop-blur-xs border border-[#d5d0c3] rounded px-2.5 py-0.5 text-[10px] font-mono text-[#212523] shadow-xs flex items-center space-x-1.5">
-          <div className="w-12 h-1 border-b-2 border-l-2 border-r-2 border-[#212523]" />
-          <span>200 km</span>
-        </div>
 
         {/* Locate Crosshair Button */}
         <button
@@ -120,17 +117,9 @@ export const TacticalMap: React.FC<{
             coords: [l.latitude, l.longitude] as [number, number],
           };
         });
-      if (backendDepots.length > 0) return backendDepots;
+      return backendDepots;
     }
-    return [
-      { id: 'depot_srinagar', name: 'Srinagar', coords: [34.0837, 74.7973] as [number, number] },
-      { id: 'depot_jammu', name: 'Jammu', coords: [32.7266, 74.857] as [number, number] },
-      { id: 'depot_pathankot', name: 'Pathankot', coords: [32.2689, 75.6527] as [number, number] },
-      { id: 'depot_bagdogra', name: 'Bage Dogra', coords: [26.6896, 88.3286] as [number, number] },
-      { id: 'depot_tezpur', name: 'Tezpur', coords: [26.6338, 92.7926] as [number, number] },
-      { id: 'depot_guwahati', name: 'Guwahati', coords: [26.1445, 91.7362] as [number, number] },
-      { id: 'depot_kolkata', name: 'Kolkata', coords: [22.5726, 88.3639] as [number, number] },
-    ];
+    return [];
   }, [locations]);
 
   // 2. Forward Posts (Dynamic from backend `locations` & dynamic vulnerability calculation)
@@ -167,8 +156,7 @@ export const TacticalMap: React.FC<{
             ) ||
             (dosData?.items?.some(
               (d) => d.location_id === l.id && d.severity === 'CRITICAL'
-            ) ?? false) ||
-            ['post_manali', 'post_uttarkashi', 'post_tawang'].includes(l.id);
+            ) ?? false);
 
           return {
             id: l.id,
@@ -178,26 +166,9 @@ export const TacticalMap: React.FC<{
           };
         });
 
-      if (backendPosts.length > 0) {
-        // Highlight primary reference posts and key frontier posts on the tactical map
-        const primaryIds = [
-          'post_siachen', 'post_kargil', 'post_leh', 'post_manali',
-          'post_uttarkashi', 'post_tawang', 'post_itanagar',
-          'post_dbo', 'post_galwan', 'post_dras', 'post_nathula', 'post_kibithu'
-        ];
-        return backendPosts.filter(p => primaryIds.includes(p.id) || p.hasVulnerability);
-      }
+      return backendPosts;
     }
-
-    return [
-      { id: 'post_siachen', name: 'Siachen', coords: [35.4212, 77.1095] as [number, number], hasVulnerability: false },
-      { id: 'post_kargil', name: 'Kargil', coords: [34.5539, 76.1349] as [number, number], hasVulnerability: false },
-      { id: 'post_leh', name: 'Leh', coords: [34.1526, 77.5771] as [number, number], hasVulnerability: false },
-      { id: 'post_manali', name: 'Manali', coords: [32.2396, 77.1887] as [number, number], hasVulnerability: true },
-      { id: 'post_uttarkashi', name: 'Uttarkashi', coords: [30.7268, 78.4354] as [number, number], hasVulnerability: true },
-      { id: 'post_tawang', name: 'Tawang', coords: [27.5862, 91.8656] as [number, number], hasVulnerability: true },
-      { id: 'post_itanagar', name: 'Itanagar', coords: [27.0844, 93.6053] as [number, number], hasVulnerability: false },
-    ];
+    return [];
   }, [locations, alerts, dashboardData, dosData]);
 
   // 3. Tactical Routes (Dynamic from backend `roadEdges` with GeoJSON LineString coordinates)
@@ -243,106 +214,16 @@ export const TacticalMap: React.FC<{
         };
       }).filter((r) => r.coords.length >= 2);
 
-      if (dynamicRoutes.length > 0) return dynamicRoutes;
+      return dynamicRoutes;
     }
-
-    // Default reference routes fallback
-    return [
-      {
-        id: 'route_jammu_srinagar',
-        type: 'active' as const,
-        coords: [
-          [32.7266, 74.857],
-          [33.3, 75.1],
-          [34.0837, 74.7973],
-        ] as [number, number][],
-      },
-      {
-        id: 'route_pathankot_leh_siachen',
-        type: 'active' as const,
-        coords: [
-          [32.2689, 75.6527],
-          [33.1, 75.9],
-          [34.5539, 76.1349],
-          [34.1526, 77.5771],
-          [35.4212, 77.1095],
-        ] as [number, number][],
-      },
-      {
-        id: 'route_guwahati_itanagar',
-        type: 'active' as const,
-        coords: [
-          [26.1445, 91.7362],
-          [26.8, 92.8],
-          [27.0844, 93.6053],
-        ] as [number, number][],
-      },
-      {
-        id: 'route_pathankot_manali_uttarkashi',
-        type: 'delayed' as const,
-        coords: [
-          [32.2689, 75.6527],
-          [32.2396, 77.1887],
-          [30.7268, 78.4354],
-          [28.5, 83.0],
-          [27.3, 86.5],
-          [26.6896, 88.3286],
-        ] as [number, number][],
-      },
-      {
-        id: 'route_bagdogra_tezpur',
-        type: 'delayed' as const,
-        coords: [
-          [26.6896, 88.3286],
-          [26.3, 90.0],
-          [26.1445, 91.7362],
-          [26.6338, 92.7926],
-        ] as [number, number][],
-      },
-      {
-        id: 'route_kolkata_bagdogra',
-        type: 'high_risk' as const,
-        coords: [
-          [22.5726, 88.3639],
-          [24.5, 88.0],
-          [26.6896, 88.3286],
-        ] as [number, number][],
-      },
-      {
-        id: 'route_tezpur_tawang',
-        type: 'high_risk' as const,
-        coords: [
-          [26.6338, 92.7926],
-          [27.1, 92.3],
-          [27.5862, 91.8656],
-        ] as [number, number][],
-      },
-    ];
+    return [];
   }, [roadEdges, locations]);
 
-  // Country Labels positioned in territory
-  const countryLabels = useMemo(
-    () => [
-      { name: 'PAKISTAN', coords: [30.5, 71.8] as [number, number] },
-      { name: 'CHINA', coords: [32.5, 87.5] as [number, number] },
-      { name: 'NEPAL', coords: [28.2, 83.8] as [number, number] },
-      { name: 'BHUTAN', coords: [27.4, 90.5] as [number, number] },
-      { name: 'INDIA', coords: [25.8, 80.5] as [number, number] },
-    ],
-    []
-  );
 
-  // Tile URL based on selected tab
-  const tileUrl = useMemo(() => {
-    switch (mapType) {
-      case 'terrain':
-        return 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}';
-      case 'satellite':
-        return 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
-      case 'map':
-      default:
-        return 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png';
-    }
+  // Tiles and attribution come from the shared basemap configuration.
+  const tileSource = useMemo(() => {
+    const id = mapType === 'map' ? 'standard' : mapType;
+    return BASEMAP_BY_ID[id].sources[0];
   }, [mapType]);
 
   // Marker creation helpers
@@ -385,19 +266,6 @@ export const TacticalMap: React.FC<{
     });
   };
 
-  const createCountryLabelIcon = (name: string) => {
-    return L.divIcon({
-      className: 'country-label-marker',
-      html: `
-        <div style="font-family: inherit; font-size: 13px; font-weight: 700; letter-spacing: 0.15em; color: rgba(33, 37, 35, 0.55); text-shadow: 0 1px 2px rgba(245, 244, 239, 0.9); pointer-events: none; user-select: none;">
-          ${name}
-        </div>
-      `,
-      iconSize: [80, 20],
-      iconAnchor: [40, 10],
-    });
-  };
-
   const handleNodeClick = (locId: string) => {
     setSelectedLocationId(locId);
     if (onMarkerClick) {
@@ -416,13 +284,14 @@ export const TacticalMap: React.FC<{
         minZoom={4}
         maxZoom={12}
         zoomControl={false}
-        attributionControl={false}
+        attributionControl
         className="w-full h-full"
       >
         <MapController targetCoord={targetView} zoomLevel={6} />
         <MapOverlayControls onResetView={() => setTargetView(defaultCenter)} />
 
-        <TileLayer url={tileUrl} maxZoom={16} />
+        <TileLayer url={tileSource.url} attribution={tileSource.attribution} subdomains={tileSource.subdomains ?? 'abc'} maxNativeZoom={tileSource.maxNativeZoom} maxZoom={16} />
+        <ScaleControl position="bottomright" imperial={false} />
 
         {/* Polylines for Tactical Routes */}
         {routes.map((route) => {
@@ -445,15 +314,6 @@ export const TacticalMap: React.FC<{
           );
         })}
 
-        {/* Country Territory Geo Labels */}
-        {countryLabels.map((c) => (
-          <Marker
-            key={c.name}
-            position={c.coords}
-            icon={createCountryLabelIcon(c.name)}
-            interactive={false}
-          />
-        ))}
 
         {/* Logistics Depots Markers (Graphite Squares) */}
         {depots.map((depot) => (

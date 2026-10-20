@@ -1,5 +1,6 @@
 import os
 import math
+import copy
 import numpy as np
 import pandas as pd
 from datetime import date, timedelta
@@ -25,6 +26,10 @@ class DemandForecaster:
         self.kerosene_explainer = None
         self.feature_names = ["avg_temp_c", "strength", "altitude_m", "month", "tempo_index", "day_of_year"]
         self.is_trained = False
+        # Forecasts are deterministic for a given model generation, location profile, date and scenario,
+        # so they are memoised; retraining bumps the generation and invalidates the cache.
+        self.model_generation = 0
+        self._forecast_cache: Dict[tuple, List[Dict[str, Any]]] = {}
 
     def train_models(self, db: Session):
         """Train ML models on historical consumption data stored in database."""
@@ -94,6 +99,8 @@ class DemandForecaster:
             self.battery_model.fit(df_batt[self.feature_names], df_batt["target"])
 
         self.is_trained = True
+        self.model_generation += 1
+        self._forecast_cache.clear()
 
     def forecast_demand(
         self,
@@ -116,9 +123,18 @@ class DemandForecaster:
         if not location:
             raise ValueError(f"Location {location_id} not found")
 
+        today = date.today()
+        cache_key = (
+            self.model_generation, today.isoformat(), location_id, class_id, horizon_days,
+            location.strength, location.altitude_m,
+            scenario_temp_delta, scenario_strength_multiplier, scenario_tempo,
+        )
+        cached = self._forecast_cache.get(cache_key)
+        if cached is not None:
+            return copy.deepcopy(cached)
+
         strength = int(location.strength * scenario_strength_multiplier)
         alt = location.altitude_m
-        today = date.today()
 
         forecasts = []
 
@@ -274,6 +290,9 @@ class DemandForecaster:
                 "explanation": explanation
             })
 
+        if len(self._forecast_cache) > 5000:
+            self._forecast_cache.clear()
+        self._forecast_cache[cache_key] = copy.deepcopy(forecasts)
         return forecasts
 
     def fallback_rule_based_forecast(

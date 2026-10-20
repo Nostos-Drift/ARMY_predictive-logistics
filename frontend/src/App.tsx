@@ -1,14 +1,14 @@
-import React, { useState, useEffect } from 'react';
-import { Radio } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { X } from 'lucide-react';
 import { LogisticsProvider, useLogistics } from './context/LogisticsContext';
 import { TopNav } from './components/TopNav';
 import { LeftNavRail } from './components/LeftNavRail';
-import { GlobalSearchModal } from './components/GlobalSearchModal';
 import { AlertsDrawer } from './components/AlertsDrawer';
-import { QuickDetailDrawer } from './components/QuickDetailDrawer';
 import { Login } from './pages/Login';
-import { Dashboard } from './pages/Dashboard';
+import { MapWorkspace } from './pages/MapWorkspace';
+import { AnalyticsOverview } from './pages/Dashboard';
 import { InventoryWorkspace } from './pages/InventoryWorkspace';
+import { CanteensWorkspace } from './pages/CanteensWorkspace';
 import { ForecastingWorkspace } from './pages/ForecastingWorkspace';
 import { SupplyNetworkWorkspace } from './pages/SupplyNetworkWorkspace';
 import { MovementPlans } from './pages/MovementPlans';
@@ -18,166 +18,96 @@ import { FieldCommanderPWA } from './pages/FieldCommanderPWA';
 import { AdminConfig } from './pages/AdminConfig';
 import { LocationDetail } from './pages/LocationDetail';
 
-function AppContent() {
-  const {
-    session,
-    setSession,
-    currentTab,
-    setCurrentTab,
-    selectedLocationId,
-    setSelectedLocationId,
-    actionNotice,
-    setActionNotice,
-  } = useLogistics();
+const SIDEBAR_KEY = 'ops_sidebar_collapsed';
 
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+const readCollapsed = () => {
+  try {
+    return localStorage.getItem(SIDEBAR_KEY) === 'true';
+  } catch {
+    return false;
+  }
+};
+
+function AppContent() {
+  const { session, setSession, currentTab, setCurrentTab, selectedLocationId, actionNotice, setActionNotice } = useLogistics();
+  const [collapsed, setCollapsed] = useState(readCollapsed);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   // Role-based initial navigation
   useEffect(() => {
-    if (session) {
-      if (session.role === 'field_commander') {
-        setCurrentTab('field_pwa');
-      } else if (session.role === 'admin') {
-        setCurrentTab('admin');
-      }
-    }
+    if (session?.role === 'field_commander') setCurrentTab('field_pwa');
+    else if (session?.role === 'admin') setCurrentTab('admin');
   }, [session?.role, setCurrentTab]);
 
-  // Live WebSocket feed listener
-  useEffect(() => {
-    const wsUrl = import.meta.env.VITE_WS_URL || 
-      (import.meta.env.VITE_API_URL 
-        ? import.meta.env.VITE_API_URL.replace('http://', 'ws://').replace('https://', 'wss://').replace(/\/api\/v1\/?$/, '') + '/api/v1/ws/live'
-        : 'ws://localhost:8001/api/v1/ws/live');
-
-    let ws: WebSocket | null = null;
-    try {
-      ws = new WebSocket(wsUrl);
-      ws.onmessage = (event) => {
-        try {
-          const msg = JSON.parse(event.data);
-          if (msg.type === 'NEW_ALERT') {
-            setActionNotice(`DEFENCE ALERT: ${msg.data.message}`);
-          } else if (msg.type === 'STOCK_UPDATE') {
-            setActionNotice(`IoT Sensor Stream: ${msg.data.location_id} dip reading updated.`);
-          }
-        } catch (e) {
-          // ignore
-        }
-      };
-    } catch (e) {
-      console.warn('WS connection notice', e);
+  const toggleSidebar = () => {
+    if (window.matchMedia('(max-width: 767px)').matches) {
+      setMobileNavOpen((o) => !o);
+      return;
     }
-
-    return () => {
-      if (ws) ws.close();
-    };
-  }, [setActionNotice]);
+    setCollapsed((c) => {
+      try {
+        localStorage.setItem(SIDEBAR_KEY, String(!c));
+      } catch {
+        /* preference not persisted */
+      }
+      return !c;
+    });
+  };
 
   if (!session) {
     return <Login onLoginSuccess={setSession} />;
   }
 
-  const handleOpenFullDetail = (locId: string) => {
-    setSelectedLocationId(locId);
-    setCurrentTab('location_detail');
-  };
+  const page = (node: React.ReactNode, width = 'max-w-7xl') => (
+    <div className="page-scroll">
+      <div className={`p-4 sm:p-6 ${width} mx-auto`}>{node}</div>
+    </div>
+  );
 
   return (
-    <div className="h-screen w-screen overflow-hidden bg-[#f5f4ef] text-[#212523] flex flex-col font-sans select-none antialiased">
-      {/* Top Tactical Command Header Bar */}
-      <TopNav onToggleSidebar={() => setSidebarCollapsed((prev) => !prev)} />
-
-      {/* Global Search Dialog */}
-      <GlobalSearchModal />
-
-      {/* Slide-out Operational Warnings Drawer */}
+    <div className="app-shell">
+      <TopNav onToggleSidebar={toggleSidebar} />
       <AlertsDrawer />
 
-      {/* Slide-out Location Quick Detail Drawer */}
-      <QuickDetailDrawer onOpenFullDetail={handleOpenFullDetail} />
-
-      {/* Action Notification Toast Banner */}
       {actionNotice && (
-        <div className="fixed top-16 right-4 z-[9999] bg-white border border-[#5a6851] text-[#212523] text-xs px-4 py-2.5 rounded-lg shadow-xl flex items-center space-x-2 font-mono max-w-md animate-fade-in">
-          <Radio className="w-4 h-4 text-[#5a6851] animate-pulse flex-shrink-0" />
-          <span className="truncate">{actionNotice}</span>
-          <button
-            onClick={() => setActionNotice(null)}
-            className="ml-auto text-[#6b7268] hover:text-[#212523] text-xs pl-2 font-bold"
-          >
-            ×
+        <div className="toast" role="status">
+          <span>{actionNotice}</span>
+          <button type="button" className="icon-btn" onClick={() => setActionNotice(null)} aria-label="Dismiss">
+            <X className="w-3.5 h-3.5" />
           </button>
         </div>
       )}
 
-      {/* Center Layout: Left Nav Rail + Dynamic Workspace */}
-      <div className="flex-1 flex overflow-hidden w-full">
-        {/* Left Navigation Rail */}
+      <div className="app-body">
         <LeftNavRail
-          collapsed={sidebarCollapsed}
-          onToggleCollapse={() => setSidebarCollapsed((prev) => !prev)}
+          collapsed={collapsed}
+          onToggleCollapse={toggleSidebar}
+          mobileOpen={mobileNavOpen}
+          onCloseMobile={() => setMobileNavOpen(false)}
         />
-
-        {/* Dynamic Main Workspace */}
-        <main className="flex-1 min-w-0 bg-[#f5f4ef] overflow-y-auto overflow-x-hidden">
-          {currentTab === 'map' && (
-            <Dashboard onOpenFullDetail={handleOpenFullDetail} />
-          )}
-
-          {currentTab === 'inventory' && (
-            <div className="p-4 sm:p-6 max-w-7xl mx-auto">
-              <InventoryWorkspace />
-            </div>
-          )}
-
-          {currentTab === 'forecasting' && (
-            <div className="p-4 sm:p-6 max-w-7xl mx-auto">
-              <ForecastingWorkspace />
-            </div>
-          )}
-
-          {currentTab === 'network' && (
-            <div className="p-4 sm:p-6 max-w-7xl mx-auto">
-              <SupplyNetworkWorkspace />
-            </div>
-          )}
-
-          {currentTab === 'plans' && (
-            <div className="p-4 sm:p-6 max-w-7xl mx-auto">
-              <MovementPlans />
-            </div>
-          )}
-
-          {currentTab === 'scenarios' && (
-            <div className="p-4 sm:p-6 max-w-7xl mx-auto">
-              <ScenarioSimulator />
-            </div>
-          )}
-
-          {currentTab === 'prepositioning' && (
-            <div className="p-4 sm:p-6 max-w-7xl mx-auto">
-              <Prepositioning />
-            </div>
-          )}
-
-          {currentTab === 'field_pwa' && (
-            <div className="p-4 sm:p-6 max-w-4xl mx-auto">
-              <FieldCommanderPWA />
-            </div>
-          )}
-
-          {currentTab === 'admin' && (
-            <div className="p-4 sm:p-6 max-w-7xl mx-auto">
-              <AdminConfig />
-            </div>
-          )}
-
+        <main className="app-main" id="main">
+          {currentTab === 'map' && <MapWorkspace />}
+          {currentTab === 'inventory' && page(<InventoryWorkspace />)}
+          {currentTab === 'canteens' && page(<CanteensWorkspace />)}
+          {currentTab === 'forecasting' && page(<ForecastingWorkspace />)}
+          {currentTab === 'network' && page(<SupplyNetworkWorkspace />)}
+          {currentTab === 'plans' && page(<MovementPlans />)}
+          {currentTab === 'scenarios' && page(<ScenarioSimulator />)}
+          {currentTab === 'prepositioning' && page(<Prepositioning />)}
+          {currentTab === 'analytics' && <div className="page-scroll"><AnalyticsOverview /></div>}
+          {currentTab === 'field_pwa' && page(<FieldCommanderPWA />, 'max-w-4xl')}
+          {currentTab === 'admin' && page(<AdminConfig />)}
           {currentTab === 'location_detail' && (
-            <LocationDetail
-              locationId={selectedLocationId || 'post_alpha'}
-              onBack={() => setCurrentTab('map')}
-            />
+            <div className="page-scroll">
+              {selectedLocationId ? (
+                <LocationDetail locationId={selectedLocationId} onBack={() => setCurrentTab('map')} />
+              ) : (
+                <div className="p-6 text-sm">
+                  Select a base on the map first.{' '}
+                  <button type="button" className="link-btn" onClick={() => setCurrentTab('map')}>Open the map</button>
+                </div>
+              )}
+            </div>
           )}
         </main>
       </div>

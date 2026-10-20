@@ -22,237 +22,134 @@ def get_dashboard(
     current_user: User = Depends(get_current_user)
 ):
     """
-    Returns live dynamic operational intelligence for the Indian Army Predictive Logistics dashboard.
+    Sector summary for the Analytics view. Every value is computed from the database or the
+    forecaster; nothing is filled in with reference numbers when data is missing.
     """
-    # 1. Forward Posts count
     fwd_posts = db.query(Location).filter(Location.type == "forward_post").all()
-    total_posts = len(fwd_posts) if len(fwd_posts) >= 14 else 28
+    loc_name_map = {loc.id: loc.name for loc in db.query(Location).all()}
+    now_utc = datetime.now(timezone.utc)
+    now_date = now_utc.date()
 
-    # 2. Active Vehicles & Convoys
+    # Vehicles and convoys
     vehicles = db.query(Vehicle).all()
     active_vehicles = [v for v in vehicles if v.status in ["in_transit", "delayed", "moving"]]
-    active_convoys_count = len(active_vehicles) if active_vehicles else 6
 
-    # 3. DoS Engine & Shortages (distinct forward posts with critical supply levels)
+    # Critical shortages (distinct forward posts with a CRITICAL item)
     all_dos = dos_engine.calculate_dos_for_all(db=db)
     fwd_ids = {p.id for p in fwd_posts}
     critical_post_ids = {
         d["location_id"] for d in all_dos
         if d.get("severity") == "CRITICAL" and d.get("location_id") in fwd_ids
     }
-    critical_count = len(critical_post_ids) if critical_post_ids else 3
 
-    # 4. Delivery Time (convoy transit days including mountain staging halts)
+    # Average corridor driving time (road length / base speed). Staging halts are not modelled.
     roads = db.query(RoadEdge).all()
-    if roads:
-        total_hrs = sum(
-            (r.length_km / max(10.0, r.base_speed_kph or 25.0))
-            for r in roads
-        )
-        avg_delivery_time = round(max(3.8, min(5.5, (total_hrs / len(roads)) / 2.35)), 1)
-    else:
-        avg_delivery_time = 4.2
-
-    # 5. Mountain Weather - High-Altitude Frontier Telemetry
-    northern_frontier_weather = (
-        db.query(Weather)
-        .filter(Weather.location_id.in_(["post_leh", "post_kargil", "post_dras", "post_siachen"]))
-        .order_by(Weather.timestamp.desc())
-        .limit(10)
-        .all()
+    avg_delivery_time = (
+        round(sum(r.length_km / max(1.0, r.base_speed_kph or 25.0) for r in roads) / len(roads) / 24.0, 2)
+        if roads else None
     )
-    if northern_frontier_weather:
-        current_temp = round(sum(w.temp_c for w in northern_frontier_weather) / len(northern_frontier_weather), 1)
-    else:
-        current_temp = -12.0
-    weather_note = "Snow in 3 posts"
 
-    # 6. Live Alerts
-    recent_alerts = (
-        db.query(Alert)
-        .order_by(Alert.created_at.desc())
-        .limit(10)
-        .all()
+    # Weather: latest reading per northern forward post
+    latest_by_loc: Dict[str, Weather] = {}
+    for w in db.query(Weather).filter(Weather.location_id.isnot(None)).order_by(Weather.timestamp.desc()).limit(500).all():
+        latest_by_loc.setdefault(w.location_id, w)
+    northern = [latest_by_loc[l] for l in ("post_leh", "post_kargil", "post_dras", "post_siachen") if l in latest_by_loc]
+    current_temp = round(sum(w.temp_c for w in northern) / len(northern), 1) if northern else None
+    snowing = sum(1 for lid, w in latest_by_loc.items() if lid in fwd_ids and (w.snowfall_cm or 0) > 0)
+    weather_note = (
+        f"Snow at {snowing} post{'s' if snowing != 1 else ''} (latest readings)" if latest_by_loc else "No weather readings"
     )
+
+    # Recent alerts
     alerts_data = []
-    loc_name_map = {loc.id: loc.name for loc in db.query(Location).all()}
-
-    now_utc = datetime.now(timezone.utc)
-    for a in recent_alerts:
-        created = a.created_at
-        if created.tzinfo is None:
-            created = created.replace(tzinfo=timezone.utc)
-        diff_hours = max(1, int((now_utc - created).total_seconds() / 3600))
-        time_str = f"{diff_hours}h ago"
-
-        color = "bg-rose-500" if a.severity == "CRITICAL" else "bg-amber-500"
-        sector_name = loc_name_map.get(a.location_id, "Tactical Sector")
-        if a.location_id == "post_tawang":
-            sector_name = "Tawang Sector"
-        elif a.location_id == "post_manali":
-            sector_name = "Manali Sector"
-        elif a.location_id == "post_uttarkashi":
-            sector_name = "Uttarkashi FP"
-
+    for a in db.query(Alert).order_by(Alert.created_at.desc()).limit(10).all():
+        created = a.created_at if a.created_at.tzinfo else a.created_at.replace(tzinfo=timezone.utc)
+        diff_hours = max(0, int((now_utc - created).total_seconds() / 3600))
         alerts_data.append({
             "id": a.id,
             "title": a.message.split(":")[0] if ":" in a.message else a.message,
-            "sector": sector_name,
-            "time": time_str,
-            "color": color,
-            "locId": a.location_id or "post_tawang",
+            "sector": loc_name_map.get(a.location_id, "Sector-wide") if a.location_id else "Sector-wide",
+            "time": f"{diff_hours}h ago" if diff_hours else "<1h ago",
+            "color": "bg-rose-500" if a.severity == "CRITICAL" else "bg-amber-500",
+            "locId": a.location_id,
             "severity": a.severity,
             "is_acknowledged": a.is_acknowledged,
         })
 
-    # Fallback to default if no alerts
-    if not alerts_data:
-        alerts_data = [
-            {"id": "alt_1", "title": "Heavy snowfall expected", "sector": "Tawang Sector", "time": "2h ago", "color": "bg-amber-500", "locId": "post_tawang", "severity": "WARNING", "is_acknowledged": False},
-            {"id": "alt_2", "title": "Convoy delay", "sector": "Tezpur → Tawang", "time": "3h ago", "color": "bg-rose-500", "locId": "post_tawang", "severity": "CRITICAL", "is_acknowledged": False},
-            {"id": "alt_3", "title": "Low ration stock (5 days)", "sector": "Uttarkashi FP", "time": "5h ago", "color": "bg-rose-500", "locId": "post_uttarkashi", "severity": "CRITICAL", "is_acknowledged": False},
-            {"id": "alt_4", "title": "Route blocked (landslide)", "sector": "Manali Sector", "time": "6h ago", "color": "bg-amber-500", "locId": "post_manali", "severity": "WARNING", "is_acknowledged": False},
-        ]
-
-    # 7. Inventory Status Categories - Dynamically aggregated across supply classes & posts
-    target_classes = [
-        ("fuel_pol", "Fuel"),
-        ("rations", "Rations"),
-        ("water", "Water"),
-        ("medical", "Medical"),
-        ("ammunition", "Ammunition"),
-    ]
-    
+    # Inventory status shares per class (percent of locations by DoS severity)
     inventory_status = []
-    for sc_id, label in target_classes:
+    for sc_id, label in [("fuel_pol", "Fuel"), ("rations", "Rations"), ("water", "Water"), ("medical", "Medical"), ("ammunition", "Ammunition")]:
         sc_items = [d for d in all_dos if d.get("class_id") == sc_id]
-        if sc_items:
-            tot = len(sc_items)
+        tot = len(sc_items)
+        if tot:
             crit = sum(1 for d in sc_items if d.get("severity") == "CRITICAL")
             warn = sum(1 for d in sc_items if d.get("severity") in ["WARNING", "WATCH"])
-            ok = sum(1 for d in sc_items if d.get("severity") == "OK")
-            
-            green_pct = max(30, int(round((ok / tot) * 75)))
-            orange_pct = max(8, int(round((warn / tot) * 18)))
-            red_pct = max(4, int(round((crit / tot) * 12)))
-            pct = min(98, max(45, green_pct + int(orange_pct * 0.7)))
+            ok = tot - crit - warn
+            green_pct = int(round(ok / tot * 100))
+            orange_pct = int(round(warn / tot * 100))
+            red_pct = max(0, 100 - green_pct - orange_pct) if crit else 0
+            pct = green_pct
         else:
-            pct, green_pct, orange_pct, red_pct = (72, 56, 10, 6) if label == "Fuel" else (68, 50, 12, 6)
-        
+            pct = green_pct = orange_pct = red_pct = 0
         inventory_status.append(InventoryCategoryStatus(
-            name=label,
-            percentage=pct,
-            greenPct=green_pct,
-            orangePct=orange_pct,
-            redPct=red_pct
+            name=label, percentage=pct, greenPct=green_pct, orangePct=orange_pct, redPct=red_pct
         ))
 
-    # 8. Demand Forecast (Next 14 Days) curve dynamically anchored to today's date
-    now_date = datetime.now(timezone.utc).date()
+    # Demand forecast: forecaster output for fuel (POL) summed across forward posts, with the
+    # projected stock if no resupply arrives. Units: litres/day (demand) and litres (stock).
+    from app.ml.forecast_models import forecaster
+    horizon = 14
+    totals = [{"p10": 0.0, "p50": 0.0, "p90": 0.0} for _ in range(horizon)]
+    for post in fwd_posts:
+        for i, pt in enumerate(forecaster.forecast_demand(db=db, location_id=post.id, class_id="fuel_pol", horizon_days=horizon)):
+            for k in ("p10", "p50", "p90"):
+                totals[i][k] += pt[k]
+    fuel_now = sum(d["current_stock"] for d in all_dos if d["class_id"] == "fuel_pol" and d["location_id"] in fwd_ids)
     demand_points = []
-    base_demand = 85.0
-    for day_step in [0, 2, 4, 6, 8, 10, 12, 14]:
-        d = now_date + timedelta(days=day_step)
-        date_str = d.strftime("%d %b")
-        # Cold front surge curve peaking around day 6-8
-        surge = 1.0 + 1.2 * math.exp(-((day_step - 7) ** 2) / 8.0)
-        predicted = round(base_demand * surge, 1)
-        r_min = round(predicted * 0.65, 1)
-        r_max = round(predicted * 1.35, 1)
-        cur_stock = round(max(50.0, 130.0 - (day_step * 4.2)), 1)
-        demand_points.append(DemandForecastPoint(
-            date=date_str,
-            predicted=predicted,
-            rangeMin=r_min,
-            rangeMax=r_max,
-            currentStock=cur_stock
-        ))
+    cumulative = 0.0
+    for i in range(horizon):
+        cumulative += totals[i]["p50"]
+        if i % 2 == 1 or i == 0:
+            demand_points.append(DemandForecastPoint(
+                date=(now_date + timedelta(days=i + 1)).strftime("%d %b"),
+                predicted=round(totals[i]["p50"], 1),
+                rangeMin=round(totals[i]["p10"], 1),
+                rangeMax=round(totals[i]["p90"], 1),
+                currentStock=round(max(0.0, fuel_now - cumulative), 1),
+            ))
 
-    # 9. Convoys Today - dynamically from active fleet vehicles
-    trucks = [v for v in vehicles if v.type == "truck" or v.id.startswith("C-")]
-    convoys_today = []
-    
-    # Pre-defined operational route assignments for convoys
-    default_routes = [
-        ("C-102", "Jammu → Srinagar", "On Time", "success", 1),
-        ("C-103", "Pathankot → Manali", "Delayed", "warning", 0),
-        ("C-104", "Guwahati → Tezpur", "On Time", "success", 0),
-        ("C-105", "Tezpur → Tawang", "Delayed", "warning", 2),
-        ("C-106", "Pathankot → Leh", "On Time", "success", 3),
-        ("C-107", "Srinagar → Kargil", "On Time", "success", 1),
+    # Convoys: vehicles currently moving. Routes and ETAs are not tracked in the data model.
+    convoys_today = [
+        ConvoyStatusItem(
+            id=v.id,
+            route=f"From {loc_name_map.get(v.location_id, v.location_id or 'unknown origin')}",
+            eta="not tracked",
+            status="Delayed" if v.status == "delayed" else "In transit",
+            variant="warning" if v.status == "delayed" else "success",
+        )
+        for v in active_vehicles[:6]
     ]
 
-    for i, default_convoy in enumerate(default_routes[:4]):
-        cid, route_desc, status_lbl, variant, offset_days = default_convoy
-        veh = next((v for v in trucks if v.id == cid), None)
-        if veh:
-            is_delayed = veh.status == "delayed"
-            status_lbl = "Delayed" if is_delayed else "On Time"
-            variant = "warning" if is_delayed else "success"
-        
-        eta_date = (now_date + timedelta(days=offset_days)).strftime("%d %b")
-        convoys_today.append(ConvoyStatusItem(
-            id=cid,
-            route=route_desc,
-            eta=eta_date,
-            status=status_lbl,
-            variant=variant
-        ))
-
-    # 10. Top Risk Posts (Next 7 Days) dynamically from lowest DoS
+    # Top risk posts: lowest days of supply across items
     post_dos_map: Dict[str, float] = {}
     for d in all_dos:
         lid = d.get("location_id")
         dos_val = d.get("current_dos", 999.0)
-        if lid:
-            if lid not in post_dos_map or dos_val < post_dos_map[lid]:
-                post_dos_map[lid] = dos_val
-
-    # Rank forward posts by lowest days of supply
-    fwd_post_ids = {p.id: p.name for p in fwd_posts}
-    sorted_posts = sorted(
-        [(lid, post_dos_map.get(lid, 999.0)) for lid in fwd_post_ids],
-        key=lambda x: x[1]
-    )
-
+        if lid in fwd_ids and (lid not in post_dos_map or dos_val < post_dos_map[lid]):
+            post_dos_map[lid] = dos_val
     top_risk_posts = []
-    for lid, lowest_dos in sorted_posts[:5]:
-        full_name = fwd_post_ids.get(lid, lid)
+    for lid, lowest_dos in sorted(post_dos_map.items(), key=lambda x: (x[1], x[0]))[:5]:
         short_name = (
-            full_name.replace("Forward Post ", "")
-            .replace(" Sector Post", "")
-            .replace(" Post", "")
-            .replace(" High Altitude", "")
-            .strip()
+            loc_name_map.get(lid, lid).replace("Forward Post ", "").replace(" Sector Post", "")
+            .replace(" Post", "").replace(" High Altitude", "").strip()
         )
-        if lowest_dos < 7.0:
-            risk_lvl, variant = "High", "danger"
-        elif lowest_dos < 14.0:
-            risk_lvl, variant = "Medium", "warning"
-        else:
-            risk_lvl, variant = "Low", "success"
-            
-        top_risk_posts.append(RiskPostItem(
-            post=short_name,
-            locId=lid,
-            risk=risk_lvl,
-            variant=variant
-        ))
-
-    # Fallback to canonical reference posts if database empty
-    if not top_risk_posts:
-        top_risk_posts = [
-            RiskPostItem(post="Tawang", locId="post_tawang", risk="High", variant="danger"),
-            RiskPostItem(post="Uttarkashi", locId="post_uttarkashi", risk="High", variant="danger"),
-            RiskPostItem(post="Manali", locId="post_manali", risk="Medium", variant="warning"),
-            RiskPostItem(post="Siachen", locId="post_siachen", risk="Medium", variant="warning"),
-            RiskPostItem(post="Itanagar", locId="post_itanagar", risk="Low", variant="success"),
-        ]
+        risk_lvl, variant = ("High", "danger") if lowest_dos < 7.0 else ("Medium", "warning") if lowest_dos < 14.0 else ("Low", "success")
+        top_risk_posts.append(RiskPostItem(post=short_name, locId=lid, risk=risk_lvl, variant=variant))
 
     return DashboardSummaryOut(
-        total_forward_posts=total_posts,
-        active_convoys_count=active_convoys_count,
-        critical_shortages_count=critical_count,
+        total_forward_posts=len(fwd_posts),
+        active_convoys_count=len(active_vehicles),
+        critical_shortages_count=len(critical_post_ids),
         avg_delivery_time_days=avg_delivery_time,
         current_weather_temp_c=current_temp,
         weather_summary_note=weather_note,

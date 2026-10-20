@@ -13,7 +13,9 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Automatic sign-in is a demo convenience and is off unless VITE_DEMO_AUTO_LOGIN=true.
   React.useEffect(() => {
+    if (import.meta.env.VITE_DEMO_AUTO_LOGIN !== 'true') return;
     let mounted = true;
     api.login('planner', 'planner123')
       .then((session) => {

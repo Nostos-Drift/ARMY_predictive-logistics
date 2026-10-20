@@ -78,9 +78,14 @@ export interface OperationalAlert {
   location_id?: string;
   location_name?: string;
   class_id?: string;
-  alert_type: string;
-  severity: 'CRITICAL' | 'WARNING' | 'INFO';
+  /** backend field name */
+  type: string;
+  /** legacy alias kept for older components */
+  alert_type?: string;
+  severity: 'CRITICAL' | 'WARNING' | 'WATCH' | 'OK' | 'INFO';
   message: string;
+  reason?: string | null;
+  recommended_action?: string | null;
   is_acknowledged: boolean;
   acknowledged_by?: string;
   created_at: string;

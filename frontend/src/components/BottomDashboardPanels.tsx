@@ -14,25 +14,14 @@ import { useLogistics } from '../context/LogisticsContext';
 export const BottomDashboardPanels: React.FC = () => {
   const {
     setCurrentTab,
-    setSelectedLocationId,
+    flyToLocation,
     dashboardData,
     dosData,
     vehicles,
   } = useLogistics();
 
-  // 1. Demand Forecast Data - Live from backend with fallback
-  const forecastData = (dashboardData?.demand_forecast_14d && dashboardData.demand_forecast_14d.length > 0)
-    ? dashboardData.demand_forecast_14d
-    : [
-        { date: '15 Oct', predicted: 88, rangeMin: 55, rangeMax: 125, currentStock: 128 },
-        { date: '17 Oct', predicted: 94, rangeMin: 60, rangeMax: 135, currentStock: 115 },
-        { date: '19 Oct', predicted: 115, rangeMin: 78, rangeMax: 160, currentStock: 104 },
-        { date: '21 Oct', predicted: 185, rangeMin: 140, rangeMax: 238, currentStock: 96 },
-        { date: '23 Oct', predicted: 205, rangeMin: 155, rangeMax: 260, currentStock: 90 },
-        { date: '25 Oct', predicted: 168, rangeMin: 122, rangeMax: 228, currentStock: 84 },
-        { date: '27 Oct', predicted: 195, rangeMin: 142, rangeMax: 248, currentStock: 78 },
-        { date: '29 Oct', predicted: 185, rangeMin: 135, rangeMax: 240, currentStock: 70 },
-      ];
+  // All three panels use backend data only; empty data renders an explicit "not available" state.
+  const forecastData: any[] = dashboardData?.demand_forecast_14d ?? [];
 
   const chartData = forecastData.map((d: any) => ({
     ...d,
@@ -40,36 +29,23 @@ export const BottomDashboardPanels: React.FC = () => {
     rangeSpan: d.rangeMax - d.rangeMin,
   }));
 
-  // 2. Convoy Status Data - Live from backend with fallback
-  const convoyRows = (dashboardData?.convoys_today && dashboardData.convoys_today.length > 0)
+  const convoyRows: any[] = (dashboardData?.convoys_today && dashboardData.convoys_today.length > 0)
     ? dashboardData.convoys_today
-    : (vehicles && vehicles.length > 0)
-    ? vehicles.slice(0, 4).map((v, i) => {
-        const statuses = ['On Time', 'Delayed', 'On Time', 'Delayed'];
-        const variants = ['success', 'warning', 'success', 'warning'];
-        const routes = ['Jammu → Srinagar', 'Pathankot → Manali', 'Guwahati → Tezpur', 'Tezpur → Tawang'];
-        const etas = ['16 Oct', '15 Oct', '15 Oct', '17 Oct'];
-        return {
-          id: v.id || `C-10${2 + i}`,
-          route: v.assigned_route_id || routes[i % 4],
-          eta: etas[i % 4],
-          status: v.status === 'delayed' ? 'Delayed' : statuses[i % 4],
-          variant: v.status === 'delayed' ? 'warning' : variants[i % 4],
-        };
-      })
-    : [
-        { id: 'C-102', route: 'Jammu → Srinagar', eta: '16 Oct', status: 'On Time', variant: 'success' },
-        { id: 'C-103', route: 'Pathankot → Manali', eta: '15 Oct', status: 'Delayed', variant: 'warning' },
-        { id: 'C-104', route: 'Guwahati → Tezpur', eta: '15 Oct', status: 'On Time', variant: 'success' },
-        { id: 'C-105', route: 'Tezpur → Tawang', eta: '17 Oct', status: 'Delayed', variant: 'warning' },
-      ];
+    : vehicles
+        .filter((v) => ['in_transit', 'delayed', 'moving'].includes(v.status))
+        .slice(0, 4)
+        .map((v) => ({
+          id: v.id,
+          route: v.assigned_route_id || 'Route not tracked',
+          eta: 'not tracked',
+          status: v.status === 'delayed' ? 'Delayed' : 'In transit',
+          variant: v.status === 'delayed' ? 'warning' : 'success',
+        }));
 
-  // 3. Top Risk Posts Data - Live from backend with fallback
-  const riskPosts = (dashboardData?.top_risk_posts && dashboardData.top_risk_posts.length > 0)
+  const riskPosts: any[] = (dashboardData?.top_risk_posts && dashboardData.top_risk_posts.length > 0)
     ? dashboardData.top_risk_posts
-    : (dosData?.items && dosData.items.length > 0)
-    ? Object.values(
-        dosData.items.reduce((acc: any, item) => {
+    : Object.values(
+        (dosData?.items ?? []).reduce((acc: any, item) => {
           if (!acc[item.location_id] || (item.severity === 'CRITICAL' && acc[item.location_id].risk !== 'High')) {
             acc[item.location_id] = {
               post: item.location_name.replace('Forward Post ', ''),
@@ -80,14 +56,7 @@ export const BottomDashboardPanels: React.FC = () => {
           }
           return acc;
         }, {})
-      ).slice(0, 5)
-    : [
-        { post: 'Tawang', locId: 'post_tawang', risk: 'High', variant: 'danger' },
-        { post: 'Uttarkashi', locId: 'post_uttarkashi', risk: 'High', variant: 'danger' },
-        { post: 'Manali', locId: 'post_manali', risk: 'Medium', variant: 'warning' },
-        { post: 'Siachen', locId: 'post_siachen', risk: 'Medium', variant: 'warning' },
-        { post: 'Itanagar', locId: 'post_itanagar', risk: 'Low', variant: 'success' },
-      ];
+      ).slice(0, 5);
 
   return (
     <div className="w-full px-4 pt-2 pb-4">
@@ -99,6 +68,7 @@ export const BottomDashboardPanels: React.FC = () => {
             <h3 className="text-xs font-bold text-[#212523] tracking-tight">
               Demand Forecast (Next 14 Days)
             </h3>
+            <p className="text-[10px] text-[#5b625d]">Fuel (POL), sum of all forward posts · litres/day · projected stock assumes no resupply</p>
             <div className="flex items-center space-x-3 text-[10px] text-[#5a6851] font-sans">
               <div className="flex items-center space-x-1">
                 <span className="w-3 h-0.5 bg-[#5a6851] inline-block" />
@@ -117,8 +87,9 @@ export const BottomDashboardPanels: React.FC = () => {
 
           {/* Recharts Chart Area */}
           <div className="h-44 w-full mt-2">
+            {chartData.length === 0 && <p className="text-xs text-[#5b625d] py-6">Forecast not available.</p>}
             <ResponsiveContainer width="100%" height="100%">
-              <ComposedChart data={chartData} margin={{ top: 8, right: 12, left: -20, bottom: 0 }}>
+              <ComposedChart data={chartData} margin={{ top: 8, right: 4, left: 0, bottom: 0 }}>
                 <defs>
                   <linearGradient id="forecastRangeGrad" x1="0" y1="0" x2="0" y2="1">
                     <stop offset="0%" stopColor="#5a6851" stopOpacity="0.30" />
@@ -133,11 +104,23 @@ export const BottomDashboardPanels: React.FC = () => {
                   axisLine={{ stroke: '#d5d0c3' }}
                 />
                 <YAxis
-                  domain={[0, 300]}
-                  ticks={[0, 100, 200, 300]}
+                  yAxisId="demand"
+                  domain={[0, 'auto']}
+                  tickFormatter={(v: number) => (v >= 1000 ? `${Math.round(v / 1000)}k` : String(v))}
                   tick={{ fontSize: 10, fill: '#5a6851' }}
                   tickLine={false}
                   axisLine={{ stroke: '#d5d0c3' }}
+                  width={52}
+                />
+                <YAxis
+                  yAxisId="stock"
+                  orientation="right"
+                  domain={[0, 'auto']}
+                  tickFormatter={(v: number) => (v >= 1000 ? `${Math.round(v / 1000)}k` : String(v))}
+                  tick={{ fontSize: 10, fill: '#212523' }}
+                  tickLine={false}
+                  axisLine={{ stroke: '#d5d0c3' }}
+                  width={44}
                 />
                 <Tooltip
                   content={({ active, payload }) => {
@@ -146,9 +129,9 @@ export const BottomDashboardPanels: React.FC = () => {
                       return (
                         <div className="bg-white border border-[#d5d0c3] p-2.5 rounded-lg shadow-md text-xs font-sans">
                           <p className="font-semibold text-[#212523]">{data.date}</p>
-                          <p className="text-[#5a6851] font-medium">Predicted: {data.predicted} units</p>
-                          <p className="text-[#6b7268]">Range: {data.rangeMin} - {data.rangeMax}</p>
-                          <p className="text-[#212523]">Current Stock: {data.currentStock} units</p>
+                          <p className="text-[#5a6851] font-medium">Predicted (P50): {data.predicted.toLocaleString()} L/day</p>
+                          <p className="text-[#6b7268]">Range (P10–P90): {data.rangeMin.toLocaleString()} – {data.rangeMax.toLocaleString()}</p>
+                          <p className="text-[#212523]">Projected stock: {data.currentStock.toLocaleString()} L</p>
                         </div>
                       );
                     }
@@ -156,11 +139,12 @@ export const BottomDashboardPanels: React.FC = () => {
                   }}
                 />
 
-                {/* Range Band using Area */}
+                {/* P10–P90 band: invisible base at P10, visible span stacked on top */}
+                <Area yAxisId="demand" type="monotone" dataKey="rangeBase" stackId="range" stroke="none" fill="transparent" />
                 <Area
+                  yAxisId="demand"
                   type="monotone"
                   dataKey="rangeSpan"
-                  baseValue="dataMin"
                   stackId="range"
                   stroke="#5a6851"
                   strokeWidth={1}
@@ -169,6 +153,7 @@ export const BottomDashboardPanels: React.FC = () => {
 
                 {/* Predicted Demand Solid Olive Line with dots */}
                 <Line
+                  yAxisId="demand"
                   type="monotone"
                   dataKey="predicted"
                   stroke="#5a6851"
@@ -179,6 +164,7 @@ export const BottomDashboardPanels: React.FC = () => {
 
                 {/* Current Stock Dashed Graphite Line */}
                 <Line
+                  yAxisId="stock"
                   type="monotone"
                   dataKey="currentStock"
                   stroke="#212523"
@@ -260,7 +246,7 @@ export const BottomDashboardPanels: React.FC = () => {
                   <tr
                     key={post.post}
                     onClick={() => {
-                      if (post.locId) setSelectedLocationId(post.locId);
+                      if (post.locId) flyToLocation(post.locId);
                     }}
                     className="hover:bg-[#f5f4ef] cursor-pointer transition"
                   >

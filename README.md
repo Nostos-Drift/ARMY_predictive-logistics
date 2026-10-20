@@ -44,6 +44,37 @@ flowchart LR
 
 ---
 
+## 🗺️ Map-first operations workflow (new)
+
+The landing screen is a full-size map of the synthetic demo bases. Nothing is selected and no
+supply lines are drawn until you ask for them:
+
+1. **Select a base** (click a marker, or search with ⌘/Ctrl+K). A panel opens with each item's
+   usable stock, target, shortage, status, days of supply and the real forecast (method named,
+   e.g. XGBoost for fuel, rule-based scales for rations/water).
+2. **Find nearby supply.** The backend calculates the shortage (`target − usable − confirmed
+   incoming`), evaluates synthetic canteens (reserved and protected stock excluded, units, data
+   freshness, 150 km radius) and recommends the nearest canteen that can cover it, or a
+   nearest-first combination, reporting any remaining shortage. Only the canteens and dashed
+   straight-line connections of that result appear on the map.
+3. **Compare alternatives** ("Use this canteen first") — the proposal is recalculated server-side.
+4. **Submit for approval** → a planner approves (stock is *reserved*, nothing is moved) → *Record
+   receipt (demo)* moves the reserved stock. Results go stale automatically if inventory changes.
+5. **Clear supply view** removes the lines and canteen highlights but keeps the base open;
+   closing the panel or selecting another base clears everything.
+
+Base maps: Standard, Terrain, Satellite, Hybrid (real provider layers — see
+[docs/MAP_PROVIDERS.md](docs/MAP_PROVIDERS.md)). Details of the calculations, policy and API:
+[docs/SUPPLY_NETWORK.md](docs/SUPPLY_NETWORK.md). All other features (inventory, forecasting,
+movement plans, scenarios, pre-positioning, analytics, admin, field commander view) are in the
+left navigation. Progress and verification evidence: [PROJECT_STATUS.md](PROJECT_STATUS.md).
+
+> **Data notice:** every location, inventory figure and canteen is synthetic demonstration data.
+> Base names use public place names with approximate town coordinates, not installation
+> locations; canteens are fictional.
+
+---
+
 ## 🚀 Key Capabilities
 
 1. **Quantile Demand Forecasting (XGBoost + Rule Scales + SHAP Explainability)**:
@@ -80,7 +111,8 @@ flowchart LR
 | **Machine Learning** | XGBoost, SHAP, scikit-learn, pandas, numpy |
 | **Optimization & GIS** | Google OR-Tools 9.x, NetworkX |
 | **IoT & Telemetry** | Python Simulator, Eclipse Mosquitto MQTT, WebSockets |
-| **Frontend UI** | React 18, TypeScript, Vite, Tailwind CSS, Leaflet, Recharts, Lucide |
+| **Frontend UI** | React 19, TypeScript, Vite, Tailwind CSS, Leaflet (react-leaflet), Recharts, Lucide |
+| **Map tiles** | Esri World Street Map / Topographic / Imagery / Reference layers by default (internet required; configurable via `VITE_MAP_*`) |
 | **Infrastructure** | Docker Compose (`db`, `mqtt`, `backend`, `frontend`, `iot-simulator`) |
 
 ---
@@ -134,8 +166,10 @@ cd backend
 # Run idempotent database migration & seeding (PostGIS or SQLite)
 python -m app.db.seed
 
-# Run the complete test suite (19/19 tests passing)
-python -m pytest tests -v
+# Run the test suite against a throw-away copy of the database (the tests reset demo data)
+cp ../logistics.db /tmp/test.db && DATABASE_URL=sqlite:////tmp/test.db python -m pytest tests -q
+# Current result: 61 passed, 8 failed. The 8 failures pre-date the map redesign: they expect
+# the old demo dataset (post_alpha, edge_kestrel_pass). See PROJECT_STATUS.md.
 
 # Run the automated end-to-end smoke test
 python ../scripts/smoke_test.py --base-url http://localhost:8000
@@ -166,11 +200,16 @@ This drops dynamic allocations, repopulates 2 Depots, 3 Transit Nodes, 8 Forward
 - **Alembic database revision conflicts**:
   Run `alembic stamp head` from within the `backend/` directory to sync migration pointers.
 - **Air-gapped operation**:
-  All ML models (rule scales, XGBoost, Isolation Forest) and routing graphs are self-contained. The system requires zero external internet access at runtime.
+  All ML models (rule scales, XGBoost, Isolation Forest) and routing graphs are self-contained. **Map tiles are not**: the default base maps are internet tile services. For an air-gapped deployment, point `VITE_MAP_STANDARD_URL` at an internal tile server and hide the other layers with `VITE_MAP_DISABLED_LAYERS` (see [docs/MAP_PROVIDERS.md](docs/MAP_PROVIDERS.md)).
 
 ---
 
 ## 🎬 Step-by-Step Demo Walkthrough Script
+
+> **Known issue (pre-existing):** scenes 1–4 and 6 below were written for an earlier demo dataset
+> (Post Alpha, Kestrel Pass, Post Delta). The current seed has different locations, so the
+> blizzard and fuel-leak injections target ids that no longer exist. Use the map-first workflow
+> above for the supply demo; see PROJECT_STATUS.md for details.
 
 ### Scene 1: The Tactical Sector Common Operating Picture (COP)
 1. Navigate to the login screen and click **"Col. R. Sharma (Logistics Planner)"**.
@@ -231,6 +270,6 @@ python -m pytest backend/tests -v
 ---
 
 ## 🔒 Security & Air-Gapped Operation
-- **Air-Gapped Ready**: Contains no external runtime CDN or API dependencies; all map tiles, models, and scripts run self-contained.
+- **Air-Gapped Ready (except map tiles)**: Models and scripts run self-contained; the default map tiles come from internet tile services unless an internal tile server is configured.
 - **RBAC & Cryptography**: Password hashing via Bcrypt, JWT authentication, and fine-grained endpoint authorization guards.
 - **Auditing**: Every approval, stock adjustment, and alert acknowledgment writes to an immutable database audit log.

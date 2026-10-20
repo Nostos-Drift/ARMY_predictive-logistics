@@ -1,38 +1,31 @@
 import React from 'react';
 import { TopKpiStrip } from '../components/TopKpiStrip';
-import { TacticalMap } from '../components/TacticalMap';
 import { TacticalDetailPanel } from '../components/TacticalDetailPanel';
 import { BottomDashboardPanels } from '../components/BottomDashboardPanels';
 import { useLogistics } from '../context/LogisticsContext';
 
-export const Dashboard: React.FC<{
-  onOpenFullDetail: (locId: string) => void;
-}> = ({ onOpenFullDetail }) => {
+/**
+ * Analytics overview: the KPI strip, alert/inventory summaries and charts that
+ * used to surround the map on the landing page. The map itself now lives in
+ * the Operations map view.
+ */
+export const AnalyticsOverview: React.FC = () => {
   const { flyToLocation } = useLogistics();
 
   return (
-    <div className="w-full flex flex-col bg-[#f5f4ef] text-[#212523] select-none pb-4">
-      {/* 1. Top 5 KPI Executive Summary Strip */}
-      <TopKpiStrip />
-
-      {/* 2. Middle Row: Tactical Map (Left) + Alerts & Inventory Status (Right) */}
-      <div className="w-full px-4 py-1">
-        <div className="flex flex-col xl:flex-row gap-3.5">
-          {/* Tactical GIS Map */}
-          <div className="flex-1 min-w-0 h-[460px] xl:h-[480px]">
-            <TacticalMap
-              className="w-full h-full shadow-2xs"
-              onMarkerClick={(locId) => flyToLocation(locId)}
-            />
-          </div>
-
-          {/* Right Column: Alerts + Inventory Status */}
-          <TacticalDetailPanel onOpenFullDetail={onOpenFullDetail} />
-        </div>
+    <div className="w-full flex flex-col bg-[#f6f6f2] text-[#1f2421] pb-4">
+      <div className="px-4 pt-4">
+        <h1 className="text-base font-semibold">Analytics</h1>
+        <p className="text-xs text-[#5b625d]">Sector-wide indicators computed by the backend from the synthetic demonstration dataset.</p>
       </div>
-
-      {/* 3. Bottom Row: Demand Forecast + Convoy Status + Top Risk Posts */}
+      <TopKpiStrip />
+      <div className="w-full px-4 py-1">
+        <TacticalDetailPanel onOpenFullDetail={(locId) => flyToLocation(locId)} />
+      </div>
       <BottomDashboardPanels />
     </div>
   );
 };
+
+/** Backwards-compatible name. */
+export const Dashboard = AnalyticsOverview;

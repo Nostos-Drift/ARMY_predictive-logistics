@@ -460,6 +460,11 @@ def seed_database(force_reset: bool = True):
         ))
 
         db.commit()
+
+        print("[Seed] 10. Seeding synthetic canteen supply network...")
+        from app.db.seed_supply import seed_supply_network
+        supply_summary = seed_supply_network(db, reset=True)
+        print(f"[Seed] Synthetic canteens: {supply_summary['facilities']} ({supply_summary['inventory_rows']} inventory rows)")
         print("[Seed] Indian Army Predictive Logistics database seeded successfully!")
         print(f"[Seed] Total Strategic Depots: {len(depots_data)}")
         print(f"[Seed] Total Forward Posts: {len(forward_posts_data)}")

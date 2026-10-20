@@ -13,66 +13,23 @@ export const TacticalDetailPanel: React.FC<{
     ackAlert,
   } = useLogistics();
 
-  // Dynamic alerts from backend with fallback
+  // Alerts and inventory shares come from /analytics/dashboard; when unavailable the cards say so.
   const displayAlerts = (dashboardData?.alerts && dashboardData.alerts.length > 0)
     ? dashboardData.alerts.slice(0, 4)
-    : (alerts && alerts.length > 0)
-    ? alerts.slice(0, 4).map((a) => ({
+    : alerts.slice(0, 4).map((a) => ({
         id: a.id,
         title: a.message.split(':')[0] || a.message,
-        sector: a.location_name || 'Tactical Sector',
-        time: 'Active',
+        sector: a.location_name || a.location_id || 'Sector-wide',
+        time: '',
         color: a.severity === 'CRITICAL' ? 'bg-rose-500' : 'bg-amber-500',
-        locId: a.location_id || 'post_tawang',
-      }))
-    : [
-        {
-          id: 'alt_1',
-          title: 'Heavy snowfall expected',
-          sector: 'Tawang Sector',
-          time: '2h ago',
-          color: 'bg-amber-500',
-          locId: 'post_tawang',
-        },
-        {
-          id: 'alt_2',
-          title: 'Convoy delay',
-          sector: 'Tezpur → Tawang',
-          time: '3h ago',
-          color: 'bg-rose-500',
-          locId: 'post_tawang',
-        },
-        {
-          id: 'alt_3',
-          title: 'Low ration stock (5 days)',
-          sector: 'Uttarkashi FP',
-          time: '5h ago',
-          color: 'bg-rose-500',
-          locId: 'post_uttarkashi',
-        },
-        {
-          id: 'alt_4',
-          title: 'Route blocked (landslide)',
-          sector: 'Manali Sector',
-          time: '6h ago',
-          color: 'bg-amber-500',
-          locId: 'post_manali',
-        },
-      ];
+        locId: a.location_id,
+        severity: a.severity,
+      }));
 
-  // Dynamic Inventory status from backend
-  const inventoryItems = (dashboardData?.inventory_status && dashboardData.inventory_status.length > 0)
-    ? dashboardData.inventory_status
-    : [
-        { name: 'Fuel', percentage: 72, greenPct: 56, orangePct: 10, redPct: 6 },
-        { name: 'Rations', percentage: 68, greenPct: 50, orangePct: 12, redPct: 6 },
-        { name: 'Water', percentage: 84, greenPct: 70, orangePct: 10, redPct: 4 },
-        { name: 'Medical', percentage: 61, greenPct: 45, orangePct: 10, redPct: 6 },
-        { name: 'Ammunition', percentage: 76, greenPct: 60, orangePct: 10, redPct: 6 },
-      ];
+  const inventoryItems: any[] = dashboardData?.inventory_status ?? [];
 
   return (
-    <div className="w-full xl:w-80 flex flex-col space-y-3.5 flex-shrink-0">
+    <div className="w-full grid grid-cols-1 lg:grid-cols-2 gap-3.5">
       {/* Card 1: Alerts */}
       <div className="bg-white border border-[#d5d0c3] rounded-xl p-4 shadow-2xs">
         <div className="flex items-center justify-between pb-3 border-b border-[#d5d0c3]/70">
@@ -86,6 +43,7 @@ export const TacticalDetailPanel: React.FC<{
         </div>
 
         <div className="divide-y divide-[#d5d0c3]/40 mt-1">
+          {displayAlerts.length === 0 && <p className="py-4 text-xs text-[#5b625d]">No alerts.</p>}
           {displayAlerts.map((alert: any) => (
             <div
               key={alert.id}
@@ -137,6 +95,7 @@ export const TacticalDetailPanel: React.FC<{
 
           {/* Progress Bars for Categories */}
           <div className="space-y-3 mt-3">
+            {inventoryItems.length === 0 && <p className="text-xs text-[#5b625d]">Inventory summary not available.</p>}
             {inventoryItems.map((item: any) => (
               <div key={item.name} className="flex items-center space-x-3 text-xs">
                 <span className="w-20 text-[#212523] font-medium truncate">
@@ -148,17 +107,17 @@ export const TacticalDetailPanel: React.FC<{
                   <div
                     style={{ width: `${item.greenPct}%` }}
                     className="bg-[#5a6851] h-full transition-all duration-300"
-                    title={`Sufficient: ${item.greenPct}%`}
+                    title={`OK: ${item.greenPct}% of locations`}
                   />
                   <div
                     style={{ width: `${item.orangePct}%` }}
                     className="bg-[#ba834a] h-full transition-all duration-300"
-                    title={`Near Low: ${item.orangePct}%`}
+                    title={`Watch/Warning: ${item.orangePct}% of locations`}
                   />
                   <div
                     style={{ width: `${item.redPct}%` }}
                     className="bg-[#c0392b] h-full transition-all duration-300"
-                    title={`Critical: ${item.redPct}%`}
+                    title={`Critical: ${item.redPct}% of locations`}
                   />
                 </div>
 

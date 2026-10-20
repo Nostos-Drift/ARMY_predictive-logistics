@@ -61,8 +61,8 @@ class DashboardSummaryOut(BaseModel):
     total_forward_posts: int
     active_convoys_count: int
     critical_shortages_count: int
-    avg_delivery_time_days: float
-    current_weather_temp_c: float
+    avg_delivery_time_days: Optional[float] = None
+    current_weather_temp_c: Optional[float] = None
     weather_summary_note: str
     alerts: List[Dict[str, Any]]
     inventory_status: List[InventoryCategoryStatus]
