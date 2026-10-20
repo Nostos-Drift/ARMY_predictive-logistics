@@ -74,7 +74,9 @@ export const ScenarioSimulator: React.FC = () => {
     }
   };
 
-  const summary = activeResult?.results?.summary;
+  const summary = activeResult?.result_json?.summary ?? activeResult?.results?.summary;
+  const newCriticalPosts: string[] = summary?.new_critical_posts ?? [];
+  const planLegs: any[] = activeResult?.result_json?.plan_legs ?? activeResult?.results?.plan_legs ?? [];
 
   // Comparison Visual: Baseline vs Scenario Deficit Impact
   const comparisonData = useMemo(() => {
@@ -125,7 +127,17 @@ export const ScenarioSimulator: React.FC = () => {
             <select
               onChange={(e) => {
                 const s = savedScenarios.find((x) => x.id === e.target.value);
-                if (s) setActiveResult(s);
+                if (s) {
+                  setActiveResult(s);
+                  const p = s.params_json;
+                  if (p) {
+                    if (p.closed_edges) setCloseKestrelPass(p.closed_edges.includes('edge_kestrel_pass'));
+                    if (p.temperature_drop_c !== undefined) setTempDrop(Number(p.temperature_drop_c));
+                    if (p.strength_multiplier_pct !== undefined) setStrengthBoostPct(Number(p.strength_multiplier_pct));
+                    if (p.convoy_delay_days !== undefined) setConvoyDelayDays(Number(p.convoy_delay_days));
+                    if (p.disabled_modes) setDisableTrucks(p.disabled_modes.includes('truck'));
+                  }
+                }
               }}
               className="px-2 py-1.5 bg-[#f5f4ef] border border-[#d5d0c3] text-[#212523] rounded text-xs focus:outline-none"
             >
@@ -146,6 +158,33 @@ export const ScenarioSimulator: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {/* Active Simulation Result Banner */}
+      {summary && (
+        <div className="p-3 bg-[#f5f4ef] border border-[#d5d0c3] rounded-md flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div className="flex items-center gap-2">
+            <span className="w-2.5 h-2.5 rounded-full bg-[#ba834a] animate-pulse" />
+            <span className="font-semibold text-[#212523]">
+              Active Simulation: {activeResult?.name || 'Tactical Shock'}
+            </span>
+            <span className="text-[#212523]/60 text-[11px]">
+              ({new Date(activeResult?.created_at || Date.now()).toLocaleTimeString()})
+            </span>
+          </div>
+          <div className="flex items-center flex-wrap gap-4 text-[11px] font-mono-num">
+            <span>
+              Critical Formations: <strong className="text-[#c0392b]">{summary.baseline_critical_count} → {summary.simulated_critical_count}</strong>
+              {newCriticalPosts.length > 0 && <span className="text-[#c0392b] ml-1">(+{newCriticalPosts.length} new)</span>}
+            </span>
+            <span>
+              Adaptive Resupply Legs: <strong className="text-[#5a6851]">{summary.total_resupply_legs ?? planLegs.length}</strong>
+            </span>
+            <span>
+              Estimated Transit: <strong className="text-[#212523]">{summary.estimated_delivery_time_h}h</strong>
+            </span>
+          </div>
+        </div>
+      )}
 
       {/* Primary Visual: Interactive Simulation Map with Timeline Scrubber */}
       <div className="bg-white border border-[#d5d0c3] rounded-md overflow-hidden shadow-xs relative">

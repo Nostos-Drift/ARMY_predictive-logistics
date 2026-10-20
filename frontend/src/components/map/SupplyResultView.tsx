@@ -118,7 +118,6 @@ const Allocation: React.FC<{ lines: Array<{ key: string; name: string; code: str
 
 const ResultBody: React.FC<{ rec: Recommendation; stale: string[] | null }> = ({ rec, stale }) => {
   const { findSupply, submitProposal, supplyActionPending, supplyActionError, openProposal } = useLogistics();
-  const [showWhy, setShowWhy] = useState(false);
   const u = rec.item.unit;
   const d = rec.item.divisible;
   const proposable = (rec.outcome === 'full' || rec.outcome === 'partial') && !stale;
@@ -154,23 +153,6 @@ const ResultBody: React.FC<{ rec: Recommendation; stale: string[] | null }> = ({
       )}
 
       <CandidateList rec={rec} disabled={supplyActionPending} onUseFirst={(id) => findSupply(rec.item.class_id, id)} />
-
-      <button type="button" className="disclosure" aria-expanded={showWhy} onClick={() => setShowWhy((o) => !o)}>
-        <ChevronDown className={`w-3.5 h-3.5 ${showWhy ? 'rotate-180' : ''}`} aria-hidden="true" /> How this was calculated
-      </button>
-      {showWhy && (
-        <div className="why">
-          <p><strong>Strategy:</strong> {rec.strategy_description}</p>
-          <ul className="list-disc pl-4">
-            {rec.explanation.slice(1).map((e) => <li key={e}>{e}</li>)}
-          </ul>
-          <p>{rec.calculation.target_definition}</p>
-          <p>Forecast method: {rec.calculation.forecast_method ?? 'not available'}.</p>
-          <p>{rec.distance_note}</p>
-          <p>Eligible canteens: matching item, convertible unit, active, data newer than {Math.round(rec.stale_after_hours / 24)} days, within {rec.search_radius_km} km, transferable &gt; 0 (on hand − reserved − protected).</p>
-          <p className="section-help">Calculated {fmtDateTime(rec.calculated_at)}.</p>
-        </div>
-      )}
 
       <p className="section-help">{rec.decision_support_note}</p>
       {supplyActionError && <div className="state-box state-box--error" role="alert">{supplyActionError}</div>}

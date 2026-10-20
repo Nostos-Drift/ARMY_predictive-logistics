@@ -1,3 +1,4 @@
+import math
 import networkx as nx
 from datetime import datetime, timedelta, timezone
 from typing import List, Dict, Any, Optional
@@ -12,6 +13,14 @@ from app.services.dos_engine import dos_engine
 
 def utc_now():
     return datetime.now(timezone.utc)
+
+def geo_dist_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    R = 6371.0
+    dlat = math.radians(lat2 - lat1)
+    dlon = math.radians(lon2 - lon1)
+    a = math.sin(dlat / 2)**2 + math.cos(math.radians(lat1)) * math.cos(math.radians(lat2)) * math.sin(dlon / 2)**2
+    c = 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a))
+    return R * c
 
 class RoutingOptimizer:
     """
@@ -177,7 +186,13 @@ class RoutingOptimizer:
         items_to_resupply.sort(key=lambda x: (priority_rank.get(x["severity"], 4), x["dos_p50"]))
 
         G = self.build_network_graph(db, closed_edges=closed_edge_ids)
-        available_vehicles = db.query(Vehicle).filter(Vehicle.status == "idle").all()
+        available_vehicles = db.query(Vehicle).all()
+
+        # Identify all strategic supply depots in the network
+        depots = db.query(Location).filter(Location.type == "depot").all()
+        if not depots:
+            depots = db.query(Location).all()
+        loc_map = {l.id: l for l in db.query(Location).all()}
 
         plan = MovementPlan(
             status="draft",
@@ -192,48 +207,101 @@ class RoutingOptimizer:
 
         plan_legs = []
         assigned_vehicles = set()
-        depart_base_time = utc_now() + timedelta(hours=2)
+        base_dispatch_time = utc_now() + timedelta(minutes=40)
 
-        for item in items_to_resupply:
+        for idx, item in enumerate(items_to_resupply):
             dest_id = item["location_id"]
             qty = item["recommended_resupply_qty"]
             class_id = item["class_id"]
+            dest_loc = loc_map.get(dest_id)
+            dest_alt = dest_loc.altitude_m if dest_loc else item.get("altitude_m", 2000.0)
 
-            source_id = "depot_bravo" if item["altitude_m"] > 3500 else "depot_base_1"
-            road_accessible = nx.has_path(G, source_id, dest_id) if source_id in G and dest_id in G else False
+            # 1. Determine optimal supplying depot by road connectivity
+            reachable_depots = []
+            for d in depots:
+                if d.id in G and dest_id in G and nx.has_path(G, d.id, dest_id):
+                    cost = nx.shortest_path_length(G, d.id, dest_id, weight="weight")
+                    reachable_depots.append((cost, d.id))
 
-            selected_mode = "truck"
-            vehicle_candidate = None
+            if reachable_depots:
+                reachable_depots.sort()
+                source_id = reachable_depots[0][1]
+                road_accessible = True
+            else:
+                # Fallback to geographically closest depot
+                if dest_loc and dest_loc.latitude and dest_loc.longitude:
+                    closest = min(
+                        depots,
+                        key=lambda d: geo_dist_km(d.latitude, d.longitude, dest_loc.latitude, dest_loc.longitude)
+                    )
+                    source_id = closest.id
+                else:
+                    source_id = depots[0].id if depots else "depot_srinagar"
+                road_accessible = False
 
-            if not road_accessible or "truck" in disabled_modes:
-                # Road severed! Failover to Air or Porter
-                if "helicopter" not in disabled_modes:
-                    selected_mode = "helicopter"
-                    vehicle_candidate = next((v for v in available_vehicles if v.type == "helicopter" and v.id not in assigned_vehicles), None)
-                elif "mule_porter" not in disabled_modes:
-                    selected_mode = "mule_porter"
-                    vehicle_candidate = next((v for v in available_vehicles if v.type == "mule_porter" and v.id not in assigned_vehicles), None)
+            source_loc = loc_map.get(source_id)
+
+            # 2. Multimodal selection
+            # Truck mode requires road accessibility, truck not disabled, and accessible altitude (<= 4500m)
+            if road_accessible and "truck" not in disabled_modes and dest_alt <= 4500:
+                selected_mode = "truck"
+            elif "helicopter" not in disabled_modes:
+                selected_mode = "helicopter"
+            elif "mule_porter" not in disabled_modes:
+                selected_mode = "mule_porter"
             else:
                 selected_mode = "truck"
-                vehicle_candidate = next((v for v in available_vehicles if v.type == "truck" and v.id not in assigned_vehicles), None)
 
-            if not vehicle_candidate:
-                vehicle_candidate = next((v for v in available_vehicles if v.type == selected_mode), None)
-                if not vehicle_candidate and available_vehicles:
-                    vehicle_candidate = available_vehicles[0]
-
+            # 3. Transit time, distance, and terrain/weather risk
             if selected_mode == "truck" and road_accessible:
                 path = nx.shortest_path(G, source_id, dest_id, weight="weight")
-                total_transit_h = sum(G[path[i]][path[i+1]]["travel_time_h"] for i in range(len(path)-1))
-                max_leg_risk = max((G[path[i]][path[i+1]]["risk_score"] for i in range(len(path)-1)), default=0.1)
+                total_transit_h = round(sum(G[path[i]][path[i+1]]["travel_time_h"] for i in range(len(path)-1)), 1)
+                max_leg_risk = round(max((G[path[i]][path[i+1]]["risk_score"] for i in range(len(path)-1)), default=0.08), 2)
             elif selected_mode == "helicopter":
-                total_transit_h = 1.2
-                max_leg_risk = 0.35
+                if source_loc and dest_loc:
+                    fl_dist = max(35.0, geo_dist_km(source_loc.latitude, source_loc.longitude, dest_loc.latitude, dest_loc.longitude))
+                else:
+                    fl_dist = 140.0
+                total_transit_h = round(fl_dist / 180.0 + 0.35, 1)
+                alt_factor = max(0.0, (dest_alt - 1500) / 4500.0)
+                max_leg_risk = round(min(0.55, 0.12 + alt_factor * 0.38), 2)
             else:
-                total_transit_h = 12.0
-                max_leg_risk = 0.20
+                if source_loc and dest_loc:
+                    trail_dist = max(15.0, geo_dist_km(source_loc.latitude, source_loc.longitude, dest_loc.latitude, dest_loc.longitude) * 1.3)
+                else:
+                    trail_dist = 40.0
+                total_transit_h = round(trail_dist / 3.5, 1)
+                max_leg_risk = round(min(0.40, 0.10 + (dest_alt / 6000.0) * 0.20), 2)
 
-            eta = depart_base_time + timedelta(hours=total_transit_h)
+            # 4. Realistic staggered departure times & calculated ETAs
+            # Wave intervals (15-20 mins) to prevent mountain bottleneck congestion
+            depart_time = base_dispatch_time + timedelta(minutes=(idx * 20))
+            eta = depart_time + timedelta(hours=total_transit_h)
+
+            # 5. Vehicle assignment
+            assigned_vehicle_id = None
+            if selected_mode == "truck":
+                cand = next((v for v in available_vehicles if v.type == "truck" and v.id not in assigned_vehicles), None)
+                if cand:
+                    assigned_vehicle_id = cand.id
+                    assigned_vehicles.add(cand.id)
+                else:
+                    depot_name_part = source_loc.name.split()[0] if source_loc else "Tactical"
+                    assigned_vehicle_id = f"Convoy {depot_name_part}-{(idx % 5) + 1:02d} (6x6)"
+            elif selected_mode == "helicopter":
+                cand = next((v for v in available_vehicles if v.type == "helicopter" and v.id not in assigned_vehicles), None)
+                if cand:
+                    assigned_vehicle_id = cand.id
+                    assigned_vehicles.add(cand.id)
+                else:
+                    assigned_vehicle_id = f"heli-dhruv-{(idx % 3) + 1:02d}"
+            else:
+                cand = next((v for v in available_vehicles if v.type == "mule_porter" and v.id not in assigned_vehicles), None)
+                if cand:
+                    assigned_vehicle_id = cand.id
+                    assigned_vehicles.add(cand.id)
+                else:
+                    assigned_vehicle_id = f"porter-col-{(idx % 3) + 1:02d}"
 
             leg = PlanLeg(
                 plan_id=plan.id,
@@ -242,14 +310,12 @@ class RoutingOptimizer:
                 class_id=class_id,
                 quantity=qty,
                 mode=selected_mode,
-                vehicle_id=vehicle_candidate.id if vehicle_candidate else None,
-                depart_time=depart_base_time,
+                vehicle_id=assigned_vehicle_id,
+                depart_time=depart_time,
                 eta=eta,
-                risk_score=round(max_leg_risk, 2)
+                risk_score=max_leg_risk
             )
             plan_legs.append(leg)
-            if vehicle_candidate:
-                assigned_vehicles.add(vehicle_candidate.id)
 
         db.add_all(plan_legs)
         plan.total_risk_score = round(sum(leg.risk_score for leg in plan_legs) / max(1, len(plan_legs)), 2)

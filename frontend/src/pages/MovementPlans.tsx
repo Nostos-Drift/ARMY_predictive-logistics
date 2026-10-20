@@ -36,6 +36,24 @@ export const MovementPlans: React.FC = () => {
 
   const locMap = useMemo(() => new Map(locations.map((l) => [l.id, l])), [locations]);
 
+  const formatLoc = (id: string) => {
+    const l = locMap.get(id);
+    if (!l?.name) {
+      return id.replace('depot_', '').replace('post_', '').replace(/_/g, ' ') + ' Post';
+    }
+    return l.name
+      .replace('Base Logistics Depot ', 'Depot ')
+      .replace('Eastern Command Depot ', '')
+      .replace('Forward Post ', 'FP ')
+      .replace('High Altitude Post', 'Post')
+      .replace('Logistics Depot', 'Depot')
+      .replace('Logistics Hub', 'Hub')
+      .replace('Logistics Centre', 'Hub')
+      .replace('Air Logistics Base', 'Air Base')
+      .replace('Supply Depot', 'Depot')
+      .trim();
+  };
+
   const loadPlans = async () => {
     try {
       const data = await api.getPlans();
@@ -266,8 +284,9 @@ export const MovementPlans: React.FC = () => {
 
           <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
             {selectedPlan?.legs?.map((leg: any, idx: number) => {
-              const fromName = locMap.get(leg.from_location_id)?.name.replace('Base Logistics Depot ', 'Depot ').replace('Forward Post ', 'FP ') || leg.from_location_id;
-              const toName = locMap.get(leg.to_location_id)?.name.replace('Forward Post ', 'FP ') || leg.to_location_id;
+              const fromName = formatLoc(leg.from_location_id);
+              const toName = formatLoc(leg.to_location_id);
+              const classLabel = leg.class_id.replace('_', ' ');
 
               return (
                 <div
@@ -282,18 +301,25 @@ export const MovementPlans: React.FC = () => {
                       <div className="font-semibold text-[#212523]">
                         {fromName} → {toName}
                       </div>
-                      <div className="text-[11px] text-[#212523]/60">
-                        {leg.vehicle_id || 'Column 01'} · {leg.class_id} ({Math.round(leg.quantity).toLocaleString()})
+                      <div className="text-[11px] text-[#212523]/60 capitalize">
+                        {leg.vehicle_id || 'Column 01'} · {classLabel} ({Math.round(leg.quantity).toLocaleString()})
                       </div>
                     </div>
                   </div>
 
                   <div className="text-right font-mono-num">
-                    <div className="text-[#212523] font-medium">
-                      {leg.eta ? new Date(leg.eta).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'ETA 4.5h'}
+                    <div className="text-[#212523] font-medium flex items-center justify-end gap-1">
+                      <span className="text-[10px] text-[#212523]/50 font-normal">ETA</span>
+                      <span>{leg.eta ? new Date(leg.eta).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '4.5h'}</span>
                     </div>
-                    <div className="text-[10px] text-[#212523]/60">
-                      Risk: {Math.round((leg.risk_score || 0.2) * 100)}%
+                    <div className="text-[10px] text-[#212523]/60 flex items-center justify-end gap-1.5">
+                      {leg.depart_time && (
+                        <span>Dep: {new Date(leg.depart_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                      )}
+                      <span>·</span>
+                      <span className={leg.risk_score >= 0.35 ? 'text-rose-700 font-semibold' : leg.risk_score >= 0.2 ? 'text-[#ba834a]' : 'text-[#5a6851]'}>
+                        Risk: {Math.round((leg.risk_score || 0.2) * 100)}%
+                      </span>
                     </div>
                   </div>
                 </div>
@@ -378,10 +404,10 @@ export const MovementPlans: React.FC = () => {
                   <tr key={leg.id || idx} className="hover:bg-[#f5f4ef]/50">
                     <td className="py-2 px-3 font-semibold">#{idx + 1}</td>
                     <td className="py-2 px-3 font-sans text-[#212523]/80">
-                      {locMap.get(leg.from_location_id)?.name || leg.from_location_id}
+                      {formatLoc(leg.from_location_id)}
                     </td>
                     <td className="py-2 px-3 font-sans font-medium">
-                      {locMap.get(leg.to_location_id)?.name || leg.to_location_id}
+                      {formatLoc(leg.to_location_id)}
                     </td>
                     <td className="py-2 px-3 font-sans text-[#212523]/70">{leg.vehicle_id}</td>
                     <td className="py-2 px-3 font-sans">{leg.class_id}</td>

@@ -160,17 +160,23 @@ export const api = {
   getDoS: () => apiRequest<any>('/dos'),
 
   // Forecast
-  getForecast: (locationId: string, classId: string, horizonDays: number = 14) =>
-    apiRequest<any>(`/forecast?location_id=${locationId}&class_id=${classId}&horizon_days=${horizonDays}`),
+  getForecast: (locationId: string, classId: string, horizonDays: number = 14) => {
+    const cid = classId === 'ammo' ? 'ammunition' : classId;
+    return apiRequest<any>(`/forecast?location_id=${locationId}&class_id=${cid}&horizon_days=${horizonDays}`);
+  },
 
   // Stock
-  getStock: (locationId?: string, classId?: string) =>
-    apiRequest<any[]>(`/stock?${locationId ? `location_id=${locationId}&` : ''}${classId ? `class_id=${classId}` : ''}`),
-  postManualStock: (locationId: string, classId: string, quantity: number) =>
-    apiRequest<any>('/stock/manual', {
+  getStock: (locationId?: string, classId?: string) => {
+    const cid = classId === 'ammo' ? 'ammunition' : classId;
+    return apiRequest<any[]>(`/stock?${locationId ? `location_id=${locationId}&` : ''}${cid ? `class_id=${cid}` : ''}`);
+  },
+  postManualStock: (locationId: string, classId: string, quantity: number) => {
+    const cid = classId === 'ammo' ? 'ammunition' : classId;
+    return apiRequest<any>('/stock/manual', {
       method: 'POST',
-      body: JSON.stringify({ location_id: locationId, class_id: classId, quantity }),
-    }),
+      body: JSON.stringify({ location_id: locationId, class_id: cid, quantity }),
+    });
+  },
 
   // Alerts
   getAlerts: () => apiRequest<any[]>('/alerts'),
